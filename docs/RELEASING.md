@@ -52,9 +52,9 @@ $epoch = git show -s --format=%ct HEAD
 python tools/build_release.py --out-dir dist --epoch $epoch
 ```
 
-The command writes a wheel, sdist, and `SHA256SUMS.txt`.
+The command writes a host-native wheel, sdist, and `SHA256SUMS.txt`. The host-native Linux wheel is an internal build by-product only; PyPI rejects the generic `linux_x86_64` platform tag.
 
-For release certification, build twice from the same clean commit and epoch and compare the resulting wheel, sdist, and checksum manifest byte-for-byte.
+For tagged Linux releases, GitHub Actions keeps the reproducible canonical sdist and passes that exact archive to cibuildwheel in a manylinux container. The workflow builds the repaired manylinux wheel twice and requires byte-identical output, rejects any raw `*-linux_x86_64.whl`, regenerates checksums over only the final manylinux wheel and canonical sdist, then runs Twine and exact-wheel smoke tests.
 
 ## 4. Validate exact artifacts
 
@@ -66,10 +66,10 @@ python -m twine check dist/*.whl dist/*.tar.gz
 
 Then:
 
-1. verify `SHA256SUMS.txt`;
-2. install and smoke-test the exact wheel;
-3. extract the exact sdist and run the full suite from that source;
-4. rebuild the wheel from the exact sdist using the same epoch and compare it with the shipped wheel.
+1. verify `SHA256SUMS.txt` over the final publishable artifacts;
+2. build the repaired manylinux wheel twice from the exact canonical sdist and compare the wheels byte-for-byte;
+3. install and smoke-test the exact manylinux wheel;
+4. extract the exact sdist, run the full suite, and reproduce the canonical sdist in a different source directory.
 
 The GitHub release workflow performs these checks automatically.
 
@@ -78,15 +78,15 @@ The GitHub release workflow performs these checks automatically.
 The only stable/publishable tag is the exact package version:
 
 ```bash
-git tag -s v1.1.0 -m "cpython-extensions 1.1.0"
-git push origin v1.1.0
+git tag -s v1.2.0 -m "cpython-extensions 1.2.0"
+git push origin v1.2.0
 ```
 
 If signing is not configured, use an unsigned annotated tag:
 
 ```bash
-git tag -a v1.1.0 -m "cpython-extensions 1.1.0"
-git push origin v1.1.0
+git tag -a v1.2.0 -m "cpython-extensions 1.2.0"
+git push origin v1.2.0
 ```
 
 Do not move or overwrite a stable tag after publication. If a published release needs another change, increment the package version.
@@ -96,8 +96,8 @@ Do not move or overwrite a stable tag after publication. If a published release 
 A preview suffix can exercise the build and GitHub prerelease path without changing the package version:
 
 ```bash
-git tag -a v1.1.0-beta -m "cpython-extensions 1.1.0 release rehearsal"
-git push origin v1.1.0-beta
+git tag -a v1.2.0-beta -m "cpython-extensions 1.2.0 release rehearsal"
+git push origin v1.2.0-beta
 ```
 
 Allowed preview labels are `alpha`, `beta`, `rc`, `preview`, and `test`, optionally followed by a numeric suffix. Preview tags certify the same package version but can never enter the PyPI publishing job.
