@@ -4,7 +4,7 @@
 
 ## Semantics / compatibility
 
-<!-- Which switch/inline/goto modes are affected? What observable behavior and compatibility boundary must remain unchanged? -->
+<!-- Which switch/specialization/inline/goto/runtime-qualification modes are affected? What observable behavior and compatibility boundary must remain unchanged? -->
 
 ## Validation
 
@@ -13,6 +13,7 @@
 - [ ] `python -m compileall -q src tests tools benchmarks/scripts`
 - [ ] `python tools/check_repo.py`
 - [ ] Relevant dev-mode / differential / stress harness run for transformation changes
+- [ ] Import/full runtime-diagnostic behavior checked when interpreter/runtime assumptions change
 - [ ] Exact artifact or packaging checks run when release tooling changes
 - [ ] Documentation and changelog updated for user-visible behavior
 

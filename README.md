@@ -4,7 +4,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Implementation](https://img.shields.io/badge/implementation-CPython-306998)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MPL--2.0-brightgreen)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 [![Typing](https://img.shields.io/badge/typing-py.typed-informational)](src/python_extensions/py.typed)
 
 The distribution is **`cpython-extensions`** and the primary import package is **`python_extensions`**. The project deliberately targets CPython internals and currently supports **CPython 3.13.x** (`>=3.13,<3.14`).
@@ -23,6 +23,7 @@ from python_extensions import (
     inline_function,
     optimize_extensions,
     partial,
+    runtime_diagnostics,
     specialize,
     switch,
 )
@@ -40,6 +41,7 @@ from python_extensions import (
 | **Hotpath** | Bounded adaptive discovery and promotion of profitable argument shapes | `policy="speed", backend="auto"` |
 | **Inline** | Bytecode-level call inlining, profitability checks, shared regions, data-flow optimization | `policy="speed", binding="frozen"` |
 | **Goto** | Explicit local jumps with exception-region and CFG validation | `mode="strict"` |
+| **Runtime qualification** | Bounded package-owned CPython/runtime self-tests at import plus opt-in exhaustive diagnostics | automatic |
 | **Verification** | Post-transform bytecode/control-flow verification and transformation reports | Keep enabled |
 
 The package favors **general Python semantics, explicit opt-ins, bounded adaptive state, and fail-closed transformation** over benchmark-specific shortcuts.
@@ -89,7 +91,7 @@ def exact(value):
             return "other"
 ```
 
-The default `mode="auto"` is deliberately portable and never mutates executable bytecode. Live dispatch is an explicit CPython-3.13-only optimization for hot, repeated in-frame routing:
+The default `mode="auto"` is deliberately portable and never mutates executable bytecode unless you explicitly supply `live_threshold`. In 1.3.0 that threshold opt-in is plan-aware: direct-value, expression-template, and statement-template portable plans veto live mutation even above the threshold because their compact lowering is already the preferred architecture. Live dispatch remains a CPython-3.13-only optimization for hot, repeated in-frame routing:
 
 ```python
 @enable_switch(mode="fast", live_engine="auto")
@@ -290,6 +292,21 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
+## Runtime qualification and diagnostics
+
+Version 1.3.0 performs bounded package-owned runtime qualification automatically during `import python_extensions`. The import-time probe verifies the CPython 3.13 wordcode/alignment contract, required opcodes, `CodeType.replace`, exception-table decoding, the shared CFG/stack verifier, portable switch execution, and goto runtime prerequisites. It never calls application functions.
+
+Historically lazy or mutation-sensitive checks remain deferred so ordinary import stays bounded. Request the complete snapshot when diagnosing a deployment:
+
+```python
+from python_extensions import runtime_diagnostics
+
+print(runtime_diagnostics())
+print(runtime_diagnostics(full=True))
+```
+
+`full=True` additionally qualifies live-switch memory layout/native `_livegate` when supported and the bytecode-dependent inline/specialization subsystems. Results and failures are cached per process; returned dictionaries are detached copies. Free-threaded CPython reports live mode as unsupported rather than importing the native live accelerator. See [Runtime qualification](docs/RUNTIME_DIAGNOSTICS.md).
+
 ## Verification and development gates
 
 ```bash
@@ -304,26 +321,26 @@ Long-running stress tests are intentionally separated from ordinary pull-request
 
 ## Release quality
 
-Version **1.2.0** is the current documented release line. It adds guarded specialization/partial evaluation and renovates the explicit CPython 3.13 live-switch backend with an optional fused native C dispatcher, dense/sparse exact-int routing, typed-builtin fast partitions, and corrected `EXTENDED_ARG` handling for large/multi-site generated functions.
+Version **1.3.0** is the current documented release line. It keeps the 1.2.0 generated hot paths intact while reducing transformation/profiling overhead, adds bounded automatic runtime qualification, makes `switch(mode="auto", live_threshold=...)` plan-aware, and migrates the current source/release license to GPL-3.0-only. Historical 1.0.x–1.2.0 artifacts retain the licenses under which they were distributed.
 
-The 1.2.0 qualification baseline on CPython 3.13.5 records:
-
-- **450/450** package tests;
-- **1,239,100** calls through the existing full live-switch compatibility harness under CPython dev mode;
-- a **30-configuration** cross-task live benchmark matrix;
-- **202,798,080 timed dispatches** in the broad matrix, excluding warmups and correctness checks;
-- additional 5–10 million-dispatch sustained-loop tests;
-- explicit VM/parser, state-machine, HTTP/RPC, sparse-protocol, threaded, async, and per-request controls.
+The final 1.3.0 qualification on CPython 3.13.5 records **458/458 native-enabled tests**, the same **458/458** under CPython `-X dev`, debug allocation, and warnings-as-errors, plus the inherited **8,316,000-call** specialization adversarial and **1,239,100-call** live-switch compatibility harnesses. Optimization evidence records faster construction for goto/switch/inline/partial/specialize and approximately **1.94× faster** monomorphic hotpath profiling before promotion; representative steady-state transformed `co_code` fingerprints remain identical to 1.2.0.
 
 Release evidence:
 
-- [`PYTHON_EXTENSIONS_1.2.0_CERTIFICATION.txt`](PYTHON_EXTENSIONS_1.2.0_CERTIFICATION.txt)
-- [`RELEASE_AUDIT_1.2.0.txt`](RELEASE_AUDIT_1.2.0.txt)
+- [`PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt`](PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt)
+- [`RELEASE_AUDIT_1.3.0.txt`](RELEASE_AUDIT_1.3.0.txt)
 - [`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md)
-- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md)
-- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json)
+- [`benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md`](benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md)
+- [`benchmarks/results/BENCHMARK_OPTIMIZATION_V130.json`](benchmarks/results/BENCHMARK_OPTIMIZATION_V130.json)
+- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md) for retained 1.2 live-workload qualification.
 
-The `v121`/`v122` suffixes in benchmark and regression filenames are **engineering evidence identifiers**, not package versions.
+The `v121`/`v122`/`v130` suffixes in benchmark and regression filenames are **engineering evidence identifiers**, not package versions.
+
+## 1.3.0 optimization evidence
+
+The V130 benchmark separates transformation/profiling cost from steady-state execution. On the certified CPython 3.13.5 host, median construction improved by about **1.15× goto**, **1.13× switch-auto**, **1.24× inline**, **1.07× partial**, and **1.18× explicit specialize**. Monomorphic hotpath warm-up profiling improved from about **1216.7 ns/call to 628.3 ns/call (1.94×)**.
+
+Automatic import qualification adds a measured import cost (11.73 ms → 13.14 ms in the recorded fresh-process sample). That overhead is intentional and bounded; expensive lazy/mutation-sensitive probes are deferred. Representative steady-state code fingerprints are byte-identical to 1.2.0, so short-run timing movement there is not advertised as a generated-code speedup.
 
 ## Performance: use workload shape, not slogans
 
@@ -354,6 +371,7 @@ The earlier 1.1.0 direct-value scaling evidence remains valid and is retained un
 ## Documentation
 
 - **[Comprehensive guide](docs/COMPREHENSIVE_GUIDE.md)** — complete API, composition, deployment, and troubleshooting guidance.
+- **[Runtime qualification](docs/RUNTIME_DIAGNOSTICS.md)** — automatic import-time checks, exhaustive diagnostics, caching, failure behavior, and deployment interpretation.
 - **[Live switch architecture and performance](docs/LIVE_SWITCH.md)** — native/ctypes engines, concurrency contracts, benchmark interpretation, and workload selection.
 - **[Specialization and partial evaluation](docs/SPECIALIZATION.md)** — `partial`, `specialize`, `hotpath`, guards, profiling bounds, and composition.
 - **[Architecture](docs/ARCHITECTURE.md)** — transformation pipeline, invariants, and subsystem responsibilities.
@@ -387,6 +405,6 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-This project is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**. See [LICENSE](LICENSE).
+The current source and the 1.3.0 release are licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See [LICENSE](LICENSE).
 
-MPL-2.0 is a file-level copyleft license: modifications to MPL-covered source files remain under MPL-2.0 when distributed, while the license permits those files to be combined with a larger work under different terms, subject to the license conditions.
+This is a strong-copyleft license. Distribution of covered or derivative works must comply with GPLv3's source and licensing obligations. Releases that were already distributed under MPL-2.0 retain those historical license grants; the 1.3.0 relicensing does not revoke them.

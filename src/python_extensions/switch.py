@@ -1326,6 +1326,7 @@ def _compile_portable_adaptive(
     match_threshold: int = 5,
     case_key_mode: str = "python",
     compact_routes: bool | str = False,
+    prepared=None,
 ) -> F:
     source, _ = _source_for_function(func, explicit_source)
     case_key_mode = _validate_case_key_mode(case_key_mode)
@@ -1336,7 +1337,7 @@ def _compile_portable_adaptive(
     del match_threshold
     return _compile_portable(
         func, explicit_source=source, case_key_mode=case_key_mode,
-        compact_routes=compact_routes,
+        compact_routes=compact_routes, prepared=prepared,
     )
 
 class _PortablePlan:
@@ -3855,13 +3856,13 @@ class _PortableTransformer(ast.NodeTransformer):
         return statements
 
 
-def _compile_portable(
+def _prepare_portable(
     func: F,
     *,
     explicit_source: str | None = None,
     case_key_mode: str = "python",
     compact_routes: bool | str = False,
-) -> F:
+):
     source, first_line = _source_for_function(func, explicit_source)
     module = ast.parse(source, func.__code__.co_filename)
     fn_node = _find_function(module, func.__name__)
@@ -3873,6 +3874,24 @@ def _compile_portable(
         raise SwitchSyntaxError("function contains no switch block")
     ast.increment_lineno(module, first_line - 1)
     ast.fix_missing_locations(module)
+    return module, fn_node, transformer
+
+
+def _compile_portable(
+    func: F,
+    *,
+    explicit_source: str | None = None,
+    case_key_mode: str = "python",
+    compact_routes: bool | str = False,
+    prepared=None,
+) -> F:
+    if prepared is None:
+        module, fn_node, transformer = _prepare_portable(
+            func, explicit_source=explicit_source, case_key_mode=case_key_mode,
+            compact_routes=compact_routes,
+        )
+    else:
+        module, fn_node, transformer = prepared
     generated = _execute_transformed_function(func, module, fn_node)
 
     constants = list(generated.__code__.co_consts)
@@ -4964,18 +4983,34 @@ def enable_switch(
         recovered_source, _first_line = _source_for_function(target, explicit_source)
 
         selected_mode = mode
+        prepared_portable = None
         if selected_mode == "auto":
-            case_count = _count_case_keys(
-                recovered_source, target.__code__.co_filename, target.__name__,
-                _closure_environment(target),
-            )
-            live_opt_in = (
-                live_threshold is not None
-                and case_count >= live_threshold
-                and _live_runtime_reason() is None
-                and not inspect.isasyncgenfunction(target)
-            )
-            selected_mode = "isolated" if live_opt_in else "portable"
+            # Without an explicit threshold, auto is unconditionally portable;
+            # avoid a separate AST case-count traversal in the common default.
+            if live_threshold is None:
+                selected_mode = "portable"
+            else:
+                # Analyze the same portable plan that would be compiled and reuse
+                # it if portable wins. Direct/expression/statement-template plans
+                # are already compact O(1)-style lowering and explicitly veto
+                # live mutation even above the numerical threshold.
+                prepared_portable = _prepare_portable(
+                    target, explicit_source=recovered_source,
+                    case_key_mode=case_key_mode, compact_routes=compact_routes,
+                )
+                _module, _fn_node, transformer = prepared_portable
+                case_count = sum(plan.case_count for plan in transformer.plans)
+                plan_kinds = {plan.kind for plan in transformer.plans}
+                specialized_portable = plan_kinds <= {
+                    "direct-value", "expression-template", "statement-template"
+                }
+                live_opt_in = (
+                    case_count >= live_threshold
+                    and not specialized_portable
+                    and _live_runtime_reason() is None
+                    and not inspect.isasyncgenfunction(target)
+                )
+                selected_mode = "isolated" if live_opt_in else "portable"
 
         if selected_mode == "portable":
             return finalize(_compile_portable_adaptive(
@@ -4984,6 +5019,7 @@ def enable_switch(
                 match_threshold=portable_match_threshold,
                 case_key_mode=case_key_mode,
                 compact_routes=compact_routes,
+                prepared=prepared_portable,
             ))
 
         if inspect.isasyncgenfunction(target):

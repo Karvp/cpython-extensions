@@ -8,9 +8,11 @@ body:
     attributes:
       label: Subsystem
       options:
-        - switch
+        - switch / live gate
+        - specialization / partial / hotpath
         - inline
         - goto
+        - runtime qualification / diagnostics
         - composition / verifier
         - packaging / tooling
     validations:

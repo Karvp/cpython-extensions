@@ -2,6 +2,32 @@
 
 This document covers public releases of `cpython-extensions`. Internal benchmark/checkpoint labels are retained only where they identify historical evidence; they are not package versions.
 
+## 1.3.0 — Runtime qualification and optimization release
+
+`1.3.0` keeps the 1.2.0 transformation semantics and live-dispatch architecture while reducing transformation/profiling overhead and making the CPython runtime assumptions explicit at import time. It is also the first release in the current source line licensed GPL-3.0-only; earlier public releases retain their historical MPL-2.0 grants.
+
+### Automatic runtime qualification
+
+`import python_extensions` now runs a bounded package-owned core qualification before decorators transform application functions. The probe checks CPython 3.13 wordcode alignment, required opcodes, `CodeType.replace`, exception-table decoding, the shared CFG/stack verifier, portable switch execution, and goto prerequisites. It does not call application functions.
+
+`runtime_diagnostics()` returns a detached snapshot. `runtime_diagnostics(full=True)` additionally runs mutation-sensitive live-layout/native checks and the historically lazy `bytecode`/inline/specialization probes. Results and failures are cached per process; failed probes retain only type/message metadata rather than traceback frames.
+
+### Cross-extension optimization pass
+
+The shared verifier now uses a bounded identity/weakref cache, and transformation reporting reuses verified CFG/stack results instead of reconstructing them. Goto reuses one parsed exception table, partial evaluation reuses signature analysis, and inline skips code-shape-specific passes when the caller cannot benefit.
+
+Adaptive hotpath profiling has a new monomorphic fast path: repeated observations stay in scalar current-shape/count state and single constant/type candidates avoid composite shape construction. In the committed V130 evidence this reduces the selected pre-promotion profiling loop from about **1216.7 ns/call to 628.3 ns/call (1.94×)**.
+
+`switch(mode="auto", live_threshold=...)` is now plan-aware. Direct-value, expression-template, and statement-template portable plans veto live mutation even above the explicit route threshold; large general plans remain eligible subject to runtime/live checks. If portable wins, the analyzed plan is reused.
+
+### Performance evidence
+
+The V130 fresh-process comparison records median construction improvements of approximately **1.15× goto**, **1.13× switch-auto**, **1.24× inline**, **1.07× partial**, and **1.18× explicit specialize** on CPython 3.13.5. Hotpath wrapper construction is unchanged. Automatic root-import qualification increases the recorded fresh import median from 11.73 ms to 13.14 ms; this is a deliberate bounded safety cost.
+
+Representative steady-state transformed `co_code` fingerprints are byte-identical between 1.2.0 and 1.3.0 for goto, portable/native switch, inline, partial, explicit specialize, and promoted hotpath. Short-run steady timing differences are therefore not presented as generated-code performance claims.
+
+See [`BENCHMARK_OPTIMIZATION_V130.md`](../benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md), [`RUNTIME_DIAGNOSTICS.md`](RUNTIME_DIAGNOSTICS.md), [`PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt`](../PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt), and [`RELEASE_AUDIT_1.3.0.txt`](../RELEASE_AUDIT_1.3.0.txt).
+
 ## 1.2.0 — Specialization and native live-dispatch release
 
 `1.2.0` adds a new specialization family and promotes the live-switch research backend into a substantially better documented and qualified explicit optimization path. The default switch contract remains portable and fail-closed.

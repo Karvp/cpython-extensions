@@ -1,5 +1,7 @@
 # python_extensions 1.0.2
 
+> This is a historical engineering record. Current API, compatibility, licensing, and release policy are defined by the README and current `docs/` guides; historical entries are not rewritten to match later releases.
+
 A focused **CPython 3.13** library containing exactly three language extensions:
 
 - `python_extensions.switch` — adaptive switch lowering with configurable Python-vs-exact-type case identity.

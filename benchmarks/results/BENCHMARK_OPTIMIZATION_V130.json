@@ -1,0 +1,247 @@
+{
+  "import_raw": {
+    "v1.2.0": {
+      "median_ms": 11.732213,
+      "samples_ms": [
+        11.732213,
+        9.373399,
+        12.129659,
+        12.681817,
+        12.657497,
+        8.782219,
+        10.902532
+      ]
+    },
+    "v1.3.0": {
+      "median_ms": 13.142801,
+      "samples_ms": [
+        14.194403,
+        13.142801,
+        11.597829,
+        15.37798,
+        14.440166,
+        12.213916,
+        11.188976
+      ]
+    }
+  },
+  "raw": {
+    "v1.2.0": [
+      {
+        "construction_ns": {
+          "goto": 1225878.5,
+          "hotpath": 622330.0,
+          "inline": 2430360.0,
+          "partial": 1102610.5,
+          "specialize": 3252655.0,
+          "switch_auto": 2544793.0
+        },
+        "hotpath_profile_ns": 1217.48366,
+        "steady_ns": {
+          "goto": 317.103236,
+          "hotpath_promoted": 174.173748,
+          "inline": 109.935464,
+          "partial": 98.292016,
+          "specialize": 144.804012,
+          "switch_native": 94.116568,
+          "switch_portable": 92.782648
+        }
+      },
+      {
+        "construction_ns": {
+          "goto": 1201567.5,
+          "hotpath": 654610.5,
+          "inline": 2642745.5,
+          "partial": 1141289.5,
+          "specialize": 3094447.5,
+          "switch_auto": 2662510.0
+        },
+        "hotpath_profile_ns": 1197.87626,
+        "steady_ns": {
+          "goto": 311.022668,
+          "hotpath_promoted": 158.453196,
+          "inline": 107.248824,
+          "partial": 137.283992,
+          "specialize": 161.149736,
+          "switch_native": 94.464384,
+          "switch_portable": 92.45468
+        }
+      },
+      {
+        "construction_ns": {
+          "goto": 1156711.0,
+          "hotpath": 662632.0,
+          "inline": 2689308.0,
+          "partial": 1128016.0,
+          "specialize": 3321139.5,
+          "switch_auto": 2532609.5
+        },
+        "hotpath_profile_ns": 1216.73352,
+        "steady_ns": {
+          "goto": 340.264772,
+          "hotpath_promoted": 147.894684,
+          "inline": 98.707124,
+          "partial": 102.471656,
+          "specialize": 132.802832,
+          "switch_native": 90.652976,
+          "switch_portable": 94.198704
+        }
+      }
+    ],
+    "v1.3.0-work": [
+      {
+        "construction_ns": {
+          "goto": 1031517.0,
+          "hotpath": 655080.5,
+          "inline": 2156082.0,
+          "partial": 1052848.5,
+          "specialize": 2730741.0,
+          "switch_auto": 2246648.0
+        },
+        "hotpath_profile_ns": 628.3183866666667,
+        "steady_ns": {
+          "goto": 317.5903,
+          "hotpath_promoted": 155.399764,
+          "inline": 93.532032,
+          "partial": 98.061068,
+          "specialize": 121.943752,
+          "switch_native": 94.601984,
+          "switch_portable": 98.938652
+        }
+      },
+      {
+        "construction_ns": {
+          "goto": 1097970.0,
+          "hotpath": 697785.5,
+          "inline": 2119022.0,
+          "partial": 1076347.0,
+          "specialize": 2770895.5,
+          "switch_auto": 2246558.5
+        },
+        "hotpath_profile_ns": 640.99898,
+        "steady_ns": {
+          "goto": 333.582328,
+          "hotpath_promoted": 151.347772,
+          "inline": 104.89696,
+          "partial": 104.276848,
+          "specialize": 136.942672,
+          "switch_native": 133.934172,
+          "switch_portable": 114.274388
+        }
+      },
+      {
+        "construction_ns": {
+          "goto": 1041223.5,
+          "hotpath": 639851.0,
+          "inline": 2124196.5,
+          "partial": 1010795.0,
+          "specialize": 2748148.0,
+          "switch_auto": 2246016.0
+        },
+        "hotpath_profile_ns": 584.8877866666667,
+        "steady_ns": {
+          "goto": 395.227552,
+          "hotpath_promoted": 153.6902,
+          "inline": 104.636672,
+          "partial": 93.339848,
+          "specialize": 123.888064,
+          "switch_native": 98.085384,
+          "switch_portable": 102.458148
+        }
+      }
+    ]
+  },
+  "summary": {
+    "construction_ns": {
+      "goto": {
+        "speedup": 1.1539957559544132,
+        "v1.2.0": 1201567.5,
+        "v1.3.0": 1041223.5
+      },
+      "hotpath": {
+        "speedup": 0.9992825309255885,
+        "v1.2.0": 654610.5,
+        "v1.3.0": 655080.5
+      },
+      "inline": {
+        "speedup": 1.2441153631502546,
+        "v1.2.0": 2642745.5,
+        "v1.3.0": 2124196.5
+      },
+      "partial": {
+        "speedup": 1.0713944123964654,
+        "v1.2.0": 1128016.0,
+        "v1.3.0": 1052848.5
+      },
+      "specialize": {
+        "speedup": 1.1835807241822494,
+        "v1.2.0": 3252655.0,
+        "v1.3.0": 2748148.0
+      },
+      "switch_auto": {
+        "speedup": 1.1327517177941282,
+        "v1.2.0": 2544793.0,
+        "v1.3.0": 2246558.5
+      }
+    },
+    "fresh_import_ms": {
+      "ratio": 1.1202320482930204,
+      "v1.2.0": 11.732213,
+      "v1.3.0": 13.142801
+    },
+    "hotpath_profile_ns": {
+      "speedup": 1.9364919853053693,
+      "v1.2.0": 1216.73352,
+      "v1.3.0": 628.3183866666667
+    },
+    "processes_per_version": 3,
+    "python": "3.13.5",
+    "schema": "cpython-extensions-v130-optimization-evidence",
+    "steady_code_identical": {
+      "goto": true,
+      "hotpath_promoted": true,
+      "inline": true,
+      "partial": true,
+      "specialize": true,
+      "switch_native": true,
+      "switch_portable": true
+    },
+    "steady_ns": {
+      "goto": {
+        "speedup": 0.9505996252895026,
+        "v1.2.0": 317.103236,
+        "v1.3.0": 333.582328
+      },
+      "hotpath_promoted": {
+        "speedup": 1.0309908894646502,
+        "v1.2.0": 158.453196,
+        "v1.3.0": 153.6902
+      },
+      "inline": {
+        "speedup": 1.0249640202624182,
+        "v1.2.0": 107.248824,
+        "v1.3.0": 104.636672
+      },
+      "partial": {
+        "speedup": 1.0449779722978336,
+        "v1.2.0": 102.471656,
+        "v1.3.0": 98.061068
+      },
+      "specialize": {
+        "speedup": 1.1688294039367666,
+        "v1.2.0": 144.804012,
+        "v1.3.0": 123.888064
+      },
+      "switch_native": {
+        "speedup": 0.9595371314445789,
+        "v1.2.0": 94.116568,
+        "v1.3.0": 98.085384
+      },
+      "switch_portable": {
+        "speedup": 0.9055663196254533,
+        "v1.2.0": 92.782648,
+        "v1.3.0": 102.458148
+      }
+    }
+  }
+}

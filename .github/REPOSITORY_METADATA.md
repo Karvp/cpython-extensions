@@ -7,12 +7,12 @@ Use the following values when creating or editing the GitHub repository.
 - **Repository name:** `cpython-extensions`
 - **Visibility:** Public
 - **Default branch:** `main`
-- **License:** Mozilla Public License 2.0 (`MPL-2.0`)
+- **License:** GNU General Public License v3.0 only (`GPL-3.0-only`)
 - **Package / PyPI distribution:** `cpython-extensions`
 - **Python import package:** `python_extensions`
 - **Primary language:** Python
 - **Supported interpreter:** CPython 3.13.x
-- **Current release:** `1.2.0`
+- **Current release:** `1.3.0`
 
 ## Recommended GitHub description
 
@@ -30,7 +30,7 @@ Performance-oriented alternative:
 
 GitHub topics are lowercase and should be added without `#` prefixes:
 
-`python`, `cpython`, `python313`, `bytecode`, `compiler`, `optimization`, `performance`, `switch`, `specialization`, `partial-evaluation`, `function-inlining`, `goto`, `control-flow`, `metaprogramming`, `language-extensions`, `developer-tools`, `python-library`, `setuptools`, `pypi`, `mpl-2-0`
+`python`, `cpython`, `python313`, `bytecode`, `compiler`, `optimization`, `performance`, `switch`, `specialization`, `partial-evaluation`, `function-inlining`, `goto`, `control-flow`, `metaprogramming`, `language-extensions`, `developer-tools`, `python-library`, `setuptools`, `pypi`, `runtime-diagnostics`, `gpl-3-0`
 
 ## Canonical links
 

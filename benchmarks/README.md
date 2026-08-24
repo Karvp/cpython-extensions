@@ -1,10 +1,10 @@
 # Benchmarks
 
-Current benchmark evidence release: **1.2.0**.
+Current benchmark evidence release: **1.3.0**.
 
 This directory contains reproducible performance drivers and versioned result artifacts used to support public performance claims. Correctness, differential, verifier, and stress harnesses remain under `tests/`; benchmark results are evidence, not correctness gates.
 
-Internal script/result suffixes such as `v110`, `v121`, and `v122` are **engineering evidence identifiers**, not package versions. They remain stable so historical evidence can be reproduced without renaming artifacts after a release decision.
+Internal script/result suffixes such as `v110`, `v121`, `v122`, and `v130` are **engineering evidence identifiers**, not package versions. They remain stable so historical evidence can be reproduced without renaming artifacts after a release decision.
 
 ## Layout
 
@@ -27,6 +27,20 @@ Every performance claim should satisfy the following rules:
 8. distinguish dispatch-core cost from whole-workload cost;
 9. do not generalize a direct-value/table result to heterogeneous live dispatch, or vice versa;
 10. do not keep a source optimization solely because it improves one microbenchmark while regressing the broader certified matrix.
+
+## 1.3.0 transformation/profiling optimization evidence
+
+Current 1.3.0 optimization evidence:
+
+- `scripts/benchmark_optimization_v130.py`
+- `results/BENCHMARK_OPTIMIZATION_V130.json`
+- `results/BENCHMARK_OPTIMIZATION_V130.md`
+
+The V130 pass deliberately separates **construction/profiling overhead** from **steady-state transformed execution**. It compares the live 1.2.0 source baseline with the 1.3.0 candidate in fresh processes and records medians for goto, switch-auto, inline, partial, specialize, hotpath construction, monomorphic hotpath warm-up, and representative steady-state calls.
+
+On the certified CPython 3.13.5 host, construction improved by approximately 1.15× goto, 1.13× switch-auto, 1.24× inline, 1.07× partial, and 1.18× explicit specialize. Hotpath wrapper construction is effectively unchanged, while monomorphic pre-promotion profiling improved from about 1216.7 ns/call to 628.3 ns/call (1.94×).
+
+The benchmark also records fresh root-import cost (11.73 ms → 13.14 ms in this sample) because 1.3.0 intentionally performs bounded automatic runtime qualification. Representative steady-state `co_code` fingerprints are byte-for-byte identical between 1.2.0 and 1.3.0 for the measured transformed paths; therefore small short-run steady timing movements are treated as measurement noise rather than advertised as generated-code wins.
 
 ## 1.2.0 extensive live workload matrix
 

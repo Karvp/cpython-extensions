@@ -1,6 +1,8 @@
 # Contributing
 
-Thank you for contributing to `cpython-extensions`. The current release is **1.2.0**, targeting CPython 3.13.
+Thank you for contributing to `cpython-extensions`. The current release is **1.3.0**, targeting CPython 3.13.
+
+The current release line is licensed **GPL-3.0-only**. By submitting a contribution for inclusion in the current source/release line, you agree that it may be distributed under GPL-3.0-only. Historical artifacts already released under MPL-2.0 remain historical records and should not be rewritten to imply they were originally GPL-licensed.
 
 ## Engineering principles
 
@@ -13,7 +15,8 @@ For transformation and specialization work, prefer this sequence:
 3. Implement the smallest general fix.
 4. Verify both transformed-code structure and ordinary Python observables.
 5. Add adversarial or generated coverage when the change affects control flow, stack layout, registries, concurrency, mutation, or exception behavior.
-6. Run the focused suite, then the complete suite and relevant stress harnesses.
+6. For runtime-assumption changes, extend the package-owned import/full diagnostics without executing application callables or creating unbounded retained state.
+7. Run the focused suite, then the complete suite and relevant stress harnesses.
 
 ## Development setup
 
@@ -86,6 +89,9 @@ python benchmarks/scripts/benchmark_live_workloads_v122.py --quick
 
 # specialization/partial/hotpath
 python benchmarks/scripts/benchmark_specialization_v120.py --quick
+
+# 1.3 construction/profiling qualification
+python benchmarks/scripts/benchmark_optimization_v130.py
 ```
 
 Live-switch performance claims must include repeated **in-frame** dispatch when that is the intended workload. Do not replace the VM/parser workload with millions of separate Python calls. For native/live changes, compare identical-source `portable`, `fast + ctypes`, and `fast + native`, verify the selected backend/plan, and retain negative controls such as direct-value and HTTP/RPC routing where portable compilation may legitimately win.

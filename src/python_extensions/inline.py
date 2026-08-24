@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import dis
 import inspect
 import itertools
 import platform
@@ -5751,6 +5752,14 @@ def _cfg_strength_reduce_affine_expressions(
 
     if not enabled:
         return func, _StrengthReductionStats()
+    # Affine recurrence strength reduction requires a loop. A cheap disassembly
+    # guard avoids constructing the much heavier Bytecode/CFG representation for
+    # the overwhelmingly common straight-line caller.
+    if not any(
+        instruction.opname.startswith("JUMP_BACKWARD")
+        for instruction in dis.get_instructions(func, adaptive=False)
+    ):
+        return func, _StrengthReductionStats()
 
     bc = Bytecode.from_code(func.__code__)
     items = list(bc)
@@ -6612,6 +6621,8 @@ def _coalesce_inline_local_slots(func: F) -> tuple[F, int, int]:
     User locals are never renamed.
     """
 
+    if not any(name.startswith("__inl_") for name in func.__code__.co_varnames):
+        return func, 0, 0
     bc = Bytecode.from_code(func.__code__)
     items = list(bc)
     if any(isinstance(item, (TryBegin, TryEnd)) for item in items):
@@ -6781,12 +6792,14 @@ def _rebuild_function(func: F, bytecode: Bytecode) -> F:
 
 
 def _callee_has_exception_markers(func: Callable[..., Any]) -> bool:
-    return any(
-        isinstance(item, (TryBegin, TryEnd)) for item in Bytecode.from_code(func.__code__)
-    )
+    # CPython's exception table is authoritative and much cheaper to inspect than
+    # decoding the complete function into high-level bytecode instructions.
+    return bool(func.__code__.co_exceptiontable)
 
 
 def _count_protected_nested_try_calls(func: Callable[..., Any]) -> int:
+    if not func.__code__.co_exceptiontable:
+        return 0
     bc = Bytecode.from_code(func.__code__)
     items = list(bc)
     contexts = _instruction_exception_contexts(items)

@@ -8,8 +8,10 @@ The release process is designed around a clean tagged commit, deterministic arti
 2. Add the release section to `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
 3. Update release-sensitive documentation: `README.md`, `SECURITY.md`, `CITATION.cff`, compatibility/setup guidance, benchmark documentation/evidence, and repository metadata where applicable.
 4. Update the release certification and audit records.
-5. Run the full unit suite and the relevant full-scale stress/differential harnesses.
-6. Run repository hygiene and compile checks.
+5. Verify `pyproject.toml`, `CITATION.cff`, `LICENSE`, and wheel metadata agree on `GPL-3.0-only` for the current 1.3.x line; preserve historical release-license records.
+6. Run `runtime_diagnostics(full=True)` on the certification interpreter.
+7. Run the full unit suite and the relevant full-scale stress/differential harnesses.
+8. Run repository hygiene and compile checks.
 
 Recommended local gates:
 
@@ -54,7 +56,7 @@ python tools/build_release.py --out-dir dist --epoch $epoch
 
 The command writes a host-native wheel, sdist, and `SHA256SUMS.txt`. The host-native Linux wheel is an internal build by-product only; PyPI rejects the generic `linux_x86_64` platform tag.
 
-For tagged Linux releases, GitHub Actions keeps the reproducible canonical sdist and passes that exact archive to cibuildwheel in a manylinux container. The workflow builds the repaired manylinux wheel twice and requires byte-identical output, rejects any raw `*-linux_x86_64.whl`, regenerates checksums over only the final manylinux wheel and canonical sdist, then runs Twine and exact-wheel smoke tests.
+For tagged Linux releases, GitHub Actions keeps the reproducible canonical sdist and passes that exact archive to cibuildwheel in a manylinux container. The workflow builds the repaired manylinux wheel twice and requires byte-identical output, rejects any raw `*-linux_x86_64.whl`, regenerates checksums over only the final manylinux wheel and canonical sdist, then runs Twine and exact-wheel smoke tests. The current workflow publishes one CPython 3.13 manylinux x86-64 wheel plus the sdist; Windows/macOS binary wheels are not produced by this workflow.
 
 ## 4. Validate exact artifacts
 
@@ -78,15 +80,15 @@ The GitHub release workflow performs these checks automatically.
 The only stable/publishable tag is the exact package version:
 
 ```bash
-git tag -s v1.2.0 -m "cpython-extensions 1.2.0"
-git push origin v1.2.0
+git tag -s v1.3.0 -m "cpython-extensions 1.3.0"
+git push origin v1.3.0
 ```
 
 If signing is not configured, use an unsigned annotated tag:
 
 ```bash
-git tag -a v1.2.0 -m "cpython-extensions 1.2.0"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "cpython-extensions 1.3.0"
+git push origin v1.3.0
 ```
 
 Do not move or overwrite a stable tag after publication. If a published release needs another change, increment the package version.
@@ -96,8 +98,8 @@ Do not move or overwrite a stable tag after publication. If a published release 
 A preview suffix can exercise the build and GitHub prerelease path without changing the package version:
 
 ```bash
-git tag -a v1.2.0-beta -m "cpython-extensions 1.2.0 release rehearsal"
-git push origin v1.2.0-beta
+git tag -a v1.3.0-beta -m "cpython-extensions 1.3.0 release rehearsal"
+git push origin v1.3.0-beta
 ```
 
 Allowed preview labels are `alpha`, `beta`, `rc`, `preview`, and `test`, optionally followed by a numeric suffix. Preview tags certify the same package version but can never enter the PyPI publishing job.
