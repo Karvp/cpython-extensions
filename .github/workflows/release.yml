@@ -68,7 +68,7 @@ jobs:
           python --version
           python -m pip --version
           python -m twine --version
-          python -m cibuildwheel --version
+          python -c "from importlib.metadata import version; print('cibuildwheel', version('cibuildwheel'))"
           python -m pip check
 
       # tools/build_release.py still creates a host-native wheel as an internal
@@ -117,10 +117,8 @@ jobs:
 
           rm -rf wheelhouse-a wheelhouse-b
 
-          # Pass the fixed tagged-commit epoch explicitly into the manylinux
-          # build container so wheel ZIP/object timestamps are reproducible.
-          export CIBW_ENVIRONMENT="SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
-
+          # cibuildwheel automatically passes SOURCE_DATE_EPOCH into Linux
+          # containers when it is present in the host environment.
           python -m cibuildwheel "$SDIST" \
             --platform linux \
             --output-dir wheelhouse-a
