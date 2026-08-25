@@ -1,6 +1,6 @@
 # Compatibility
 
-Current supported release: **1.3.0**.
+Current supported release: **1.3.2**.
 
 ## Supported runtime
 

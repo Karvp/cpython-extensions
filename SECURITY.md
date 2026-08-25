@@ -2,12 +2,12 @@
 
 ## Supported versions
 
-Version **1.3.0** is the current supported release. Security fixes for this milestone are maintained on the 1.3.x line; earlier public releases remain historical artifacts and are superseded for support.
+Version **1.3.2** is the current supported release. Security fixes for this milestone are maintained on the 1.3.x line; earlier public releases remain historical artifacts and are superseded for support.
 
 | Version | Security support |
 |---|---|
 | 1.3.x | Yes — current supported line |
-| 1.2.x | No — superseded by 1.3.0 |
+| 1.2.x | No — superseded by 1.3.x |
 | 1.1.x | No — superseded |
 | 1.0.x | No — historical |
 | Pre-release/internal checkpoints | No |

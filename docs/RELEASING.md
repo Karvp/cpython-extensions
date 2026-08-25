@@ -80,15 +80,15 @@ The GitHub release workflow performs these checks automatically.
 The only stable/publishable tag is the exact package version:
 
 ```bash
-git tag -s v1.3.0 -m "cpython-extensions 1.3.0"
-git push origin v1.3.0
+git tag -s v1.3.2 -m "cpython-extensions 1.3.2"
+git push origin v1.3.2
 ```
 
 If signing is not configured, use an unsigned annotated tag:
 
 ```bash
-git tag -a v1.3.0 -m "cpython-extensions 1.3.0"
-git push origin v1.3.0
+git tag -a v1.3.2 -m "cpython-extensions 1.3.2"
+git push origin v1.3.2
 ```
 
 Do not move or overwrite a stable tag after publication. If a published release needs another change, increment the package version.
@@ -98,8 +98,8 @@ Do not move or overwrite a stable tag after publication. If a published release 
 A preview suffix can exercise the build and GitHub prerelease path without changing the package version:
 
 ```bash
-git tag -a v1.3.0-beta -m "cpython-extensions 1.3.0 release rehearsal"
-git push origin v1.3.0-beta
+git tag -a v1.3.2-beta -m "cpython-extensions 1.3.2 release rehearsal"
+git push origin v1.3.2-beta
 ```
 
 Allowed preview labels are `alpha`, `beta`, `rc`, `preview`, and `test`, optionally followed by a numeric suffix. Preview tags certify the same package version but can never enter the PyPI publishing job.

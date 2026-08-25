@@ -1,4 +1,4 @@
-# cpython-extensions / `python_extensions` 1.3.0 — Comprehensive Guide
+# cpython-extensions / `python_extensions` 1.3.2 — Comprehensive Guide
 
 `cpython-extensions` is a CPython 3.13 library that adds switch/live dispatch, specialization/partial evaluation, function inlining, and validated local goto while keeping ordinary Python syntax and callables at the boundary:
 
@@ -9,7 +9,7 @@
 
 The distribution name is **`cpython-extensions`**; the import package is **`python_extensions`**.
 
-Version 1.3.0 adds bounded automatic runtime qualification and a cross-extension construction/profiling optimization pass while preserving the established 1.2.0 transformed hot paths. The semantic contracts described here are the supported 1.3.0 behavior; benchmark harnesses measure those contracts but do not redefine them.
+Version 1.3.0 adds bounded automatic runtime qualification and a cross-extension construction/profiling optimization pass while preserving the established 1.2.0 transformed hot paths. The semantic contracts described here are the supported 1.3.2 behavior; benchmark harnesses measure those contracts but do not redefine them.
 
 ## 1. Installation
 

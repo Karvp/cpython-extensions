@@ -1,6 +1,6 @@
 # Benchmarks
 
-Current benchmark evidence release: **1.3.0**.
+Current benchmark evidence release: **1.3.2**. The corrective 1.3.2 release changes metadata only, so the current performance evidence remains the immutable V130 data recorded for 1.3.0.
 
 This directory contains reproducible performance drivers and versioned result artifacts used to support public performance claims. Correctness, differential, verifier, and stress harnesses remain under `tests/`; benchmark results are evidence, not correctness gates.
 

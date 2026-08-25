@@ -321,7 +321,7 @@ Long-running stress tests are intentionally separated from ordinary pull-request
 
 ## Release quality
 
-Version **1.3.0** is the current documented release line. It keeps the 1.2.0 generated hot paths intact while reducing transformation/profiling overhead, adds bounded automatic runtime qualification, makes `switch(mode="auto", live_threshold=...)` plan-aware, and migrates the current source/release license to GPL-3.0-only. Historical 1.0.x–1.2.0 artifacts retain the licenses under which they were distributed.
+Version **1.3.2** is the current documented release line. It is a metadata-only corrective release over 1.3.0: runtime behavior, generated hot paths, V130 performance evidence, and the GPL-3.0-only licensing contract are unchanged. The intervening `v1.3.1` tag failed the release gate before any artifact was built or published because its source still declared 1.3.0. Historical 1.0.x–1.2.0 artifacts retain the licenses under which they were distributed.
 
 The final 1.3.0 qualification on CPython 3.13.5 records **458/458 native-enabled tests**, the same **458/458** under CPython `-X dev`, debug allocation, and warnings-as-errors, plus the inherited **8,316,000-call** specialization adversarial and **1,239,100-call** live-switch compatibility harnesses.
 
@@ -449,6 +449,6 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-The current source and the 1.3.0 release are licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See [LICENSE](LICENSE).
+The current source and the 1.3.2 release are licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See [LICENSE](LICENSE).
 
 This is a strong-copyleft license. Distribution of covered or derivative works must comply with GPLv3's source and licensing obligations. Releases that were already distributed under MPL-2.0 retain those historical license grants; the 1.3.0 relicensing does not revoke them.

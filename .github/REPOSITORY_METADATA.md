@@ -12,7 +12,7 @@ Use the following values when creating or editing the GitHub repository.
 - **Python import package:** `python_extensions`
 - **Primary language:** Python
 - **Supported interpreter:** CPython 3.13.x
-- **Current release:** `1.3.0`
+- **Current release:** `1.3.2`
 
 ## Recommended GitHub description
 

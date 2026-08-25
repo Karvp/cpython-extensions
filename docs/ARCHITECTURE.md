@@ -1,6 +1,6 @@
 # Architecture
 
-Current documented release: **1.3.0**.
+Current documented release: **1.3.2**.
 
 Version 1.3.0 keeps the fail-closed transformation model, adds bounded automatic runtime qualification, removes duplicated transformation-analysis work, improves adaptive specialization warm-up, and makes explicit `switch(mode="auto", live_threshold=...)` selection plan-aware. Benchmark harnesses observe the architecture; they do not define semantics.
 

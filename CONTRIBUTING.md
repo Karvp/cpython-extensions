@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for contributing to `cpython-extensions`. The current release is **1.3.0**, targeting CPython 3.13.
+Thank you for contributing to `cpython-extensions`. The current release is **1.3.2**, targeting CPython 3.13.
 
 The current release line is licensed **GPL-3.0-only**. By submitting a contribution for inclusion in the current source/release line, you agree that it may be distributed under GPL-3.0-only. Historical artifacts already released under MPL-2.0 remain historical records and should not be rewritten to imply they were originally GPL-licensed.
 

@@ -2,6 +2,15 @@
 
 This changelog records supported public releases. Internal benchmark/checkpoint labels remain in benchmark filenames when they are needed to preserve historical evidence, but they are not release versions.
 
+## 1.3.2 — 2026-08-25
+
+Corrective release-metadata revision. Runtime code and the certified V130 behavior are unchanged from 1.3.0.
+
+- Advanced the package/source release version to 1.3.2 after the remote `v1.3.1` tag was rejected by the release workflow because the tagged source still declared package version 1.3.0.
+- Synchronized current-release documentation, citation metadata, issue templates, repository metadata, and release instructions with 1.3.2.
+- Preserved the 1.3.0 benchmark and certification artifacts as immutable historical evidence rather than relabeling measurements that were not rerun for this metadata-only patch.
+- No `v1.3.1` GitHub Release or PyPI artifact was produced by the failed workflow.
+
 ## 1.3.0 — 2026-08-25
 
 Optimization, runtime-qualification, and licensing release for CPython 3.13. The release keeps the established transformed hot paths semantics-preserving while reducing decorator/profiling overhead and making deployment assumptions observable before application transformations run.
