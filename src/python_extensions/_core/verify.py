@@ -2,11 +2,55 @@ from __future__ import annotations
 
 import dis
 import types
-from collections import deque
+import threading
+import weakref
+from collections import OrderedDict, deque
 
 from .cfg import build_cfg
 from .model import ControlFlowGraph, VerificationResult
 
+
+
+_VERIFY_CACHE_LIMIT = 256
+_VERIFY_CACHE_LOCK = threading.RLock()
+# Identity-keyed rather than CodeType-keyed: CodeType hashing can recurse into
+# unhashable constants. Values retain only a weak reference plus the immutable
+# verification result, so cached verification never keeps transformed code alive.
+_VERIFY_CACHE: OrderedDict[int, tuple[weakref.ReferenceType[types.CodeType], VerificationResult]] = OrderedDict()
+
+
+def _cache_get(code: types.CodeType) -> VerificationResult | None:
+    key = id(code)
+    with _VERIFY_CACHE_LOCK:
+        entry = _VERIFY_CACHE.get(key)
+        if entry is None:
+            return None
+        ref, result = entry
+        if ref() is code:
+            return result
+        _VERIFY_CACHE.pop(key, None)
+        return None
+
+
+def _cache_put(code: types.CodeType, result: VerificationResult) -> None:
+    key = id(code)
+    def cleanup(_ref, *, key=key):
+        with _VERIFY_CACHE_LOCK:
+            entry = _VERIFY_CACHE.get(key)
+            if entry is not None and entry[0] is _ref:
+                _VERIFY_CACHE.pop(key, None)
+
+    with _VERIFY_CACHE_LOCK:
+        _VERIFY_CACHE[key] = (weakref.ref(code, cleanup), result)
+        _VERIFY_CACHE.move_to_end(key)
+        while len(_VERIFY_CACHE) > _VERIFY_CACHE_LIMIT:
+            _VERIFY_CACHE.popitem(last=False)
+
+
+def _verification_cache_size() -> int:
+    """Internal bounded-cache test hook."""
+    with _VERIFY_CACHE_LOCK:
+        return len(_VERIFY_CACHE)
 
 class BytecodeVerificationError(RuntimeError):
     """Raised when transformed bytecode violates verified CPython invariants."""
@@ -146,7 +190,10 @@ def verify_cfg(cfg: ControlFlowGraph) -> VerificationResult:
 
 
 def verify_code(code: types.CodeType, *, raise_on_error: bool = True) -> VerificationResult:
-    result = verify_cfg(build_cfg(code))
+    result = _cache_get(code)
+    if result is None:
+        result = verify_cfg(build_cfg(code))
+        _cache_put(code, result)
     if raise_on_error and not result.valid:
         detail = "\n".join(f"- {error}" for error in result.errors)
         raise BytecodeVerificationError(f"bytecode verification failed:\n{detail}")

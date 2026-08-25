@@ -1,6 +1,6 @@
 # Specialization and partial evaluation
 
-Version 1.2.0 adds three related APIs:
+Version 1.3.0 retains the three specialization APIs introduced in 1.2.0 and optimizes their construction/profiling paths:
 
 - `partial()` — explicit compile-time-style freezing of selected arguments;
 - `specialize()` — guarded constant/exact-type variants with generic fallback;
@@ -90,6 +90,8 @@ def decode(value, mode):
 
 Megamorphic call sites therefore cannot grow the profile table without bound or pay profiling overhead indefinitely. Least-observed shapes can be evicted during discovery. Once the budget is exhausted, profiling stops.
 
+In 1.3.0, the common monomorphic pre-promotion case keeps the current observed shape/count in scalar dispatcher fields and uses direct one-constant/one-exact-type profiling paths. The bounded shape table is updated when traffic changes shape rather than on every repeated call. This preserves the same thresholds/budgets while reducing warm-up overhead; the committed V130 evidence records about a **1.94×** improvement in the selected monomorphic control. That number is a **1.2→1.3 profiler-overhead comparison**, not a claim that a specialized application function runs 1.94× faster than normal Python. For adoption decisions, benchmark the ordinary Python function against its specialized/hotpath form first, then compare profiling/dispatch modes.
+
 `policy="speed"` retains a promoted variant only when the static evaluator can remove enough work to justify dispatch overhead.
 
 ### Monitoring backend
@@ -105,6 +107,10 @@ Wrapper fallback is used for cases such as:
 - guard shapes not supported by the in-frame path.
 
 Generator and async-generator specialization is currently rejected.
+
+### Runtime qualification
+
+Accessing `partial`, `specialize`, or `hotpath` through `python_extensions` triggers the lazy specialization qualification gate before the subsystem is imported. It validates the declared `bytecode>=0.17,<0.18` dependency and executes one package-owned partial-evaluation probe. `runtime_diagnostics(full=True)` performs the same qualification proactively.
 
 ## 4. Metrics and introspection
 

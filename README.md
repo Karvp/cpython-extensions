@@ -4,7 +4,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Implementation](https://img.shields.io/badge/implementation-CPython-306998)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MPL--2.0-brightgreen)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 [![Typing](https://img.shields.io/badge/typing-py.typed-informational)](src/python_extensions/py.typed)
 
 The distribution is **`cpython-extensions`** and the primary import package is **`python_extensions`**. The project deliberately targets CPython internals and currently supports **CPython 3.13.x** (`>=3.13,<3.14`).
@@ -23,6 +23,7 @@ from python_extensions import (
     inline_function,
     optimize_extensions,
     partial,
+    runtime_diagnostics,
     specialize,
     switch,
 )
@@ -40,6 +41,7 @@ from python_extensions import (
 | **Hotpath** | Bounded adaptive discovery and promotion of profitable argument shapes | `policy="speed", backend="auto"` |
 | **Inline** | Bytecode-level call inlining, profitability checks, shared regions, data-flow optimization | `policy="speed", binding="frozen"` |
 | **Goto** | Explicit local jumps with exception-region and CFG validation | `mode="strict"` |
+| **Runtime qualification** | Bounded package-owned CPython/runtime self-tests at import plus opt-in exhaustive diagnostics | automatic |
 | **Verification** | Post-transform bytecode/control-flow verification and transformation reports | Keep enabled |
 
 The package favors **general Python semantics, explicit opt-ins, bounded adaptive state, and fail-closed transformation** over benchmark-specific shortcuts.
@@ -89,7 +91,7 @@ def exact(value):
             return "other"
 ```
 
-The default `mode="auto"` is deliberately portable and never mutates executable bytecode. Live dispatch is an explicit CPython-3.13-only optimization for hot, repeated in-frame routing:
+The default `mode="auto"` is deliberately portable and never mutates executable bytecode unless you explicitly supply `live_threshold`. In 1.3.0 that threshold opt-in is plan-aware: direct-value, expression-template, and statement-template portable plans veto live mutation even above the threshold because their compact lowering is already the preferred architecture. Live dispatch remains a CPython-3.13-only optimization for hot, repeated in-frame routing:
 
 ```python
 @enable_switch(mode="fast", live_engine="auto")
@@ -290,6 +292,21 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
+## Runtime qualification and diagnostics
+
+Version 1.3.0 performs bounded package-owned runtime qualification automatically during `import python_extensions`. The import-time probe verifies the CPython 3.13 wordcode/alignment contract, required opcodes, `CodeType.replace`, exception-table decoding, the shared CFG/stack verifier, portable switch execution, and goto runtime prerequisites. It never calls application functions.
+
+Historically lazy or mutation-sensitive checks remain deferred so ordinary import stays bounded. Request the complete snapshot when diagnosing a deployment:
+
+```python
+from python_extensions import runtime_diagnostics
+
+print(runtime_diagnostics())
+print(runtime_diagnostics(full=True))
+```
+
+`full=True` additionally qualifies live-switch memory layout/native `_livegate` when supported and the bytecode-dependent inline/specialization subsystems. Results and failures are cached per process; returned dictionaries are detached copies. Free-threaded CPython reports live mode as unsupported rather than importing the native live accelerator. See [Runtime qualification](docs/RUNTIME_DIAGNOSTICS.md).
+
 ## Verification and development gates
 
 ```bash
@@ -304,32 +321,62 @@ Long-running stress tests are intentionally separated from ordinary pull-request
 
 ## Release quality
 
-Version **1.2.0** is the current documented release line. It adds guarded specialization/partial evaluation and renovates the explicit CPython 3.13 live-switch backend with an optional fused native C dispatcher, dense/sparse exact-int routing, typed-builtin fast partitions, and corrected `EXTENDED_ARG` handling for large/multi-site generated functions.
+Version **1.3.0** is the current documented release line. It keeps the 1.2.0 generated hot paths intact while reducing transformation/profiling overhead, adds bounded automatic runtime qualification, makes `switch(mode="auto", live_threshold=...)` plan-aware, and migrates the current source/release license to GPL-3.0-only. Historical 1.0.x–1.2.0 artifacts retain the licenses under which they were distributed.
 
-The 1.2.0 qualification baseline on CPython 3.13.5 records:
-
-- **450/450** package tests;
-- **1,239,100** calls through the existing full live-switch compatibility harness under CPython dev mode;
-- a **30-configuration** cross-task live benchmark matrix;
-- **202,798,080 timed dispatches** in the broad matrix, excluding warmups and correctness checks;
-- additional 5–10 million-dispatch sustained-loop tests;
-- explicit VM/parser, state-machine, HTTP/RPC, sparse-protocol, threaded, async, and per-request controls.
+The final 1.3.0 qualification on CPython 3.13.5 records **458/458 native-enabled tests**, the same **458/458** under CPython `-X dev`, debug allocation, and warnings-as-errors, plus the inherited **8,316,000-call** specialization adversarial and **1,239,100-call** live-switch compatibility harnesses.
 
 Release evidence:
 
-- [`PYTHON_EXTENSIONS_1.2.0_CERTIFICATION.txt`](PYTHON_EXTENSIONS_1.2.0_CERTIFICATION.txt)
-- [`RELEASE_AUDIT_1.2.0.txt`](RELEASE_AUDIT_1.2.0.txt)
-- [`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md)
-- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md)
-- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json)
+- [`benchmarks/results/BENCHMARK_PRIMARY_V130.md`](benchmarks/results/BENCHMARK_PRIMARY_V130.md) and [JSON](benchmarks/results/BENCHMARK_PRIMARY_V130.json) — **primary normal-Python-vs-extension benchmark**;
+- [`benchmarks/results/BENCHMARK_SWITCH_SCALING_V110.json`](benchmarks/results/BENCHMARK_SWITCH_SCALING_V110.json) — retained portable-switch scaling against native Python dispatch forms;
+- [`benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md`](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.md) and [JSON](benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json) — portable/ctypes/native live mode comparison;
+- [`benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md`](benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md) and [JSON](benchmarks/results/BENCHMARK_OPTIMIZATION_V130.json) — 1.2→1.3 transformation/profiling improvements;
+- [`PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt`](PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt) and [`RELEASE_AUDIT_1.3.0.txt`](RELEASE_AUDIT_1.3.0.txt).
 
-The `v121`/`v122` suffixes in benchmark and regression filenames are **engineering evidence identifiers**, not package versions.
+The `v110`/`v121`/`v122`/`v130` suffixes in benchmark and regression filenames are **engineering evidence identifiers**, not package versions.
 
-## Performance: use workload shape, not slogans
+## Performance overview
 
-The portable compiler and live backend solve different problems. Portable mode is still the default because it can often collapse direct values and shared statement/expression shapes into extremely compact dispatch. Live mode keeps heterogeneous bodies inline and changes a bytecode jump gate at runtime; it is strongest when one outer call performs many dispatches among many distinct code regions.
+Performance documentation follows one order deliberately: **first compare normal Python with extension support; only then compare extension modes/backends; finally examine release-to-release implementation overhead**. This prevents an impressive backend-vs-backend result from being mistaken for the benefit of adopting the extension itself.
 
-Selected real-backend CPython 3.13.5 results from the extensive qualification:
+### 1. Normal Python vs extension support — primary benchmark
+
+The V130 primary benchmark now leads with an intended scaling workload: a **1,024-way source-level router**. Each implementation returns identical values for every one of the 1,024 routes and for a miss before timing begins. Measurements are aggregated across **three fresh CPython 3.13.5 processes** using the same deterministic, uniformly distributed successful-hit traffic.
+
+| 1,024-way router | `if/elif` | `match` | `dict.get` control | Extension switch | vs `if/elif` | vs `match` |
+|---|---:|---:|---:|---:|---:|---:|
+| Integer keys | 7624.5 ns | 8137.7 ns | **51.8 ns** | 57.0 ns | **133.7×** | **142.7×** |
+| String keys | 4906.0 ns | 5180.2 ns | **61.8 ns** | 69.0 ns | **71.1×** | **75.1×** |
+
+This is the main switch value proposition: the extension turns large declarative case-oriented source into **dictionary-class dispatch** instead of paying linear branch depth. The `dict.get` column is deliberately kept beside the headline result. The extension is only about 10–12% more expensive than the hand-built hash-table control on this host; the 70×–143× gains are specifically over native **linear source dispatch**, not over Python's dictionary primitive.
+
+The transformed direct-value switch also keeps executable `co_code` bounded: the recorded 1,024-integer router is **74 B** of executable bytecode versus **17,420 B** for `if/elif` and **19,466 B** for `match` (the route table itself is separate object data, so these numbers are not total-memory claims).
+
+Other extension families remain in the same primary suite:
+
+| Scenario | Normal Python | With extension | Speedup | Control |
+|---|---:|---:|---:|---:|
+| Small frozen helper / inline | 59.9 ns | **46.1 ns** | **1.33×** | — |
+| Three-state explicit FSM / goto | 4333.0 ns | **1652.4 ns** | **2.67×** | structured loop: 1772.0 ns |
+
+Goto is benchmarked against the explicit/generated state-machine formulation it is designed to replace, while the naturally structured loop remains visible as a fairness control. On this sample strict goto is also slightly faster than that structured control, but the project does not generalize that result to algorithms that are naturally expressible as ordinary loops.
+
+The retained 2–1,024-route scaling matrix remains useful for crossover context. Selected integer results:
+
+| Routes | `if/elif` | `match` | `dict.get` | Extension | vs `if/elif` |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 72.5 ns | 82.4 ns | 43.8 ns | **44.7 ns** | **1.62×** |
+| 64 | 451.4 ns | 484.5 ns | 46.2 ns | **45.4 ns** | **9.94×** |
+| 256 | 1741.4 ns | 1718.1 ns | **44.6 ns** | 44.7 ns | **38.96×** |
+| 1,024 | 7222.9 ns | 7181.4 ns | **45.0 ns** | 50.5 ns | **142.90×** |
+
+The primary benchmark therefore demonstrates the extension on a workload where its architecture matters, while the dictionary and structured-loop controls keep the claims scoped to the actual advantage.
+
+### 2. Improvement between extension modes/backends
+
+Only after establishing the normal-Python baseline should backend selection be considered. Portable and live switch solve different problems: portable mode can collapse direct/template shapes into compact table-backed code, while live mode keeps heterogeneous bodies inline and mutates a verified jump gate at runtime.
+
+Selected real-backend CPython 3.13.5 results from the retained V122 workload matrix:
 
 | Workload | Routes / traffic | Portable | Native live | Native vs portable |
 |---|---|---:|---:|---:|
@@ -338,22 +385,37 @@ Selected real-backend CPython 3.13.5 results from the extensive qualification:
 | Dense VM | 2,048 / random | 393.3 ns | **159.2 ns** | **2.47×** |
 | Integer parser | 256 / skewed | 289.0 ns | **156.5 ns** | **1.85×** |
 | State machine | 128 / random | 152.9 ns | **121.1 ns** | **1.26×** |
-| HTTP string router | 64 / random | **230.7 ns** | 230.0 ns | ~1.00× |
+| HTTP string router | 64 / random | 230.7 ns | 230.0 ns | ~1.00× |
 | Sparse protocol IDs | 256 / random | **237.1 ns** | 242.2 ns | 0.98× |
 | Heavy server bodies | 256 / random | **406.3 ns** | 427.6 ns | 0.95× |
 | Direct/minimal control | 256 / random | **49.7 ns** | 62.2 ns | 0.80× |
 
-A separate **10,000,384-dispatch** 1,024-route VM sample recorded about **329.4 ns portable vs 169.0 ns native**, or **1.95×**. A 10-million-dispatch HTTP loop remained essentially tied (**228.9 ns portable vs 231.2 ns native**).
+A separate **10,000,384-dispatch** 1,024-route VM sample recorded about **329.4 ns portable vs 169.0 ns native**, or **1.95×**. A 10-million-dispatch HTTP loop remained essentially tied (**228.9 ns portable vs 231.2 ns native**). For one router call per request at 64 string routes, the control measured about **135.9 ns portable**, **141.0 ns shared native**, and **246.2 ns thread-local native**.
 
-For a classic server that performs one router call per request, the 64-route control measured approximately **135.9 ns portable**, **141.0 ns shared native**, and **246.2 ns thread-local native**. This is why ordinary web routing should remain portable even though live dispatch is excellent for interpreter loops embedded inside a request or worker.
+So native live is a strong mode improvement for repeated in-frame VM/parser-style dispatch, but it is **not** the default answer for ordinary routing. See [Live switch architecture and performance](docs/LIVE_SWITCH.md).
 
-These are measured results from one certified host, not universal guarantees. CPU, OS, CPython patch/build, adaptive state, key type, route-body shape, traffic distribution, and surrounding work matter. Read [the live-switch guide](docs/LIVE_SWITCH.md) and [benchmark methodology](benchmarks/README.md) before making a backend decision.
+### 3. 1.3.0 implementation improvements
 
-The earlier 1.1.0 direct-value scaling evidence remains valid and is retained unchanged under `benchmarks/results/`: it answers a different question—how a portable table-backed switch scales against linear `if/elif` and `match` chains.
+The V130 optimization benchmark is a third-level comparison: it asks how 1.3 changed extension overhead relative to 1.2, not whether extensions beat normal Python.
+
+On the certified host, median transformation construction improved by about **1.15× goto**, **1.13× switch-auto**, **1.24× inline**, **1.07× partial**, and **1.18× explicit specialize**. Monomorphic hotpath warm-up profiling improved from about **1216.7 ns/call to 628.3 ns/call (1.94×)**. Hotpath wrapper construction itself is effectively unchanged.
+
+Automatic root-import qualification has a measured cost (**11.73 ms → 13.14 ms**, about 1.12×) because 1.3 validates bounded runtime assumptions before application transformations begin. Expensive lazy/mutation-sensitive probes remain deferred. Representative steady-state transformed `co_code` fingerprints are byte-identical to 1.2.0, so short-run steady-state timing movement is not advertised as a code-generation speedup.
+
+### How to read the numbers
+
+All measurements are evidence from specific certified hosts, not universal guarantees. CPU, OS, CPython patch/build, adaptive state, key type, traffic distribution, route-body shape, cache state, and surrounding work matter. Prefer this decision order:
+
+1. benchmark **normal Python vs extension support** on the workload you actually care about;
+2. if the extension helps, compare its relevant **modes/backends**;
+3. use version-to-version optimization numbers only to understand transformation/profiling overhead changes.
+
+See [benchmark methodology](benchmarks/README.md) for reproduction details and negative controls.
 
 ## Documentation
 
 - **[Comprehensive guide](docs/COMPREHENSIVE_GUIDE.md)** — complete API, composition, deployment, and troubleshooting guidance.
+- **[Runtime qualification](docs/RUNTIME_DIAGNOSTICS.md)** — automatic import-time checks, exhaustive diagnostics, caching, failure behavior, and deployment interpretation.
 - **[Live switch architecture and performance](docs/LIVE_SWITCH.md)** — native/ctypes engines, concurrency contracts, benchmark interpretation, and workload selection.
 - **[Specialization and partial evaluation](docs/SPECIALIZATION.md)** — `partial`, `specialize`, `hotpath`, guards, profiling bounds, and composition.
 - **[Architecture](docs/ARCHITECTURE.md)** — transformation pipeline, invariants, and subsystem responsibilities.
@@ -387,6 +449,6 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-This project is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**. See [LICENSE](LICENSE).
+The current source and the 1.3.0 release are licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See [LICENSE](LICENSE).
 
-MPL-2.0 is a file-level copyleft license: modifications to MPL-covered source files remain under MPL-2.0 when distributed, while the license permits those files to be combined with a larger work under different terms, subject to the license conditions.
+This is a strong-copyleft license. Distribution of covered or derivative works must comply with GPLv3's source and licensing obligations. Releases that were already distributed under MPL-2.0 retain those historical license grants; the 1.3.0 relicensing does not revoke them.

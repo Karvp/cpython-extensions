@@ -872,8 +872,15 @@ def _specialize_code(
     return rebuilt, stats  # type: ignore[return-value]
 
 
-def _bound_constants(function: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
-    signature, _ = _signature_parts(function)
+def _bound_constants(
+    function: Callable[..., Any],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    *,
+    signature: inspect.Signature | None = None,
+) -> dict[str, Any]:
+    if signature is None:
+        signature, _ = _signature_parts(function)
     try:
         bound = signature.bind_partial(*args, **kwargs)
     except TypeError as exc:
@@ -889,8 +896,8 @@ def _bound_constants(function: Callable[..., Any], args: tuple[Any, ...], kwargs
 
 
 def _partial_impl(function: F, args: tuple[Any, ...], kwargs: dict[str, Any]) -> F:
-    constants = _bound_constants(function, args, kwargs)
     signature, parameters = _signature_parts(function)
+    constants = _bound_constants(function, args, kwargs, signature=signature)
     if constants and any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters):
         raise SpecializationUnsupportedError(
             f"{function.__qualname__}: partial binding with **kwargs is not yet supported; "
@@ -905,7 +912,6 @@ def _partial_impl(function: F, args: tuple[Any, ...], kwargs: dict[str, Any]) ->
         constants=constants,
         remove_bound_parameters=True,
     )
-    signature = inspect.signature(function, follow_wrapped=False)
     specialized.__signature__ = signature.replace(
         parameters=[p for p in signature.parameters.values() if p.name not in constants]
     )
@@ -1110,6 +1116,8 @@ class _SpecializationDispatcher:
         self._variants: tuple[_Variant, ...] = ()
         self._lock = threading.RLock()
         self._shape_counts: Counter[Any] = Counter()
+        self._current_profile_key: Any = _MISSING
+        self._current_profile_count = 0
         self._blocked_shapes: set[Any] = set()
         self._calls = 0
         self._variant_hits = 0
@@ -1131,7 +1139,17 @@ class _SpecializationDispatcher:
             fallback_calls=self._fallback_calls,
             variants_created=len(self._variants),
             variants_rejected=self._variants_rejected,
-            profiled_shapes=len(self._shape_counts) + len(self._blocked_shapes),
+            profiled_shapes=(
+                len(self._shape_counts)
+                + len(self._blocked_shapes)
+                + (
+                    1
+                    if self._current_profile_key is not _MISSING
+                    and self._current_profile_key not in self._shape_counts
+                    and self._current_profile_key not in self._blocked_shapes
+                    else 0
+                )
+            ),
             profile_calls=self._profile_calls,
             profile_evictions=self._profile_evictions,
             profile_budget_exhausted=self._profile_budget_exhausted,
@@ -1233,25 +1251,46 @@ class _SpecializationDispatcher:
             key_parts.append(("t", name, expected))
         return tuple(key_parts), constants, types
 
+    def _flush_current_profile_shape(self) -> None:
+        key = self._current_profile_key
+        if key is _MISSING:
+            return
+        if key not in self._blocked_shapes:
+            self._shape_counts[key] += self._current_profile_count
+        self._current_profile_key = _MISSING
+        self._current_profile_count = 0
+
     def _record_profile_observation(self, key: Any) -> int | None:
-        """Record one bounded shape observation while holding ``self._lock``."""
+        """Record one bounded shape observation while holding ``self._lock``.
+
+        The common monomorphic warm-up stays in two scalar fields rather than
+        updating a ``Counter`` on every call.  Counts are folded into the bounded
+        table only when traffic changes shape.
+        """
 
         self._profile_calls += 1
         if self._profile_calls >= self.profile_budget:
             self._profile_budget_exhausted = True
             self._profiling_active = False
+            self._flush_current_profile_shape()
             _refresh_dispatch_wrapper(self)
             return None
-        if key not in self._shape_counts and len(self._shape_counts) >= self.max_profiled_shapes:
-            # Evict the least-observed unpromoted shape. Counter preserves
-            # insertion order, making ties deterministic without comparing
-            # heterogeneous shape keys. This bounds memory on megamorphic sites.
+        if key == self._current_profile_key:
+            self._current_profile_count += 1
+            return self._current_profile_count
+
+        self._flush_current_profile_shape()
+        existing = self._shape_counts.pop(key, 0)
+        distinct = len(self._shape_counts) + 1
+        if distinct > self.max_profiled_shapes and self._shape_counts:
+            # Counter preserves insertion order, so ties are deterministic and
+            # never require comparing heterogeneous shape keys.
             victim = min(self._shape_counts, key=self._shape_counts.get)
             del self._shape_counts[victim]
             self._profile_evictions += 1
-        count = self._shape_counts[key] + 1
-        self._shape_counts[key] = count
-        return count
+        self._current_profile_key = key
+        self._current_profile_count = existing + 1
+        return self._current_profile_count
 
     def _promote_observed_shape(
         self,
@@ -1267,6 +1306,9 @@ class _SpecializationDispatcher:
             count = self._record_profile_observation(key)
             if count is None or count < self.threshold:
                 return
+            if self._current_profile_key == key:
+                self._current_profile_key = _MISSING
+                self._current_profile_count = 0
             self._shape_counts.pop(key, None)
             self._blocked_shapes.add(key)
             try:
@@ -1289,6 +1331,22 @@ class _SpecializationDispatcher:
                     self._profiling_active = False
                 if not self._profiling_active:
                     _refresh_dispatch_wrapper(self)
+
+    def _profile_one_constant(self, value: Any) -> None:
+        if not self._profiling_active:
+            return
+        key = _adaptive_constant_key(value)
+        if key is None:
+            return
+        name = self.profile_constant_names[0]
+        self._promote_observed_shape(key, {name: value}, {})
+
+    def _profile_one_type(self, value: Any) -> None:
+        if not self._profiling_active:
+            return
+        expected = type(value)
+        name = self.profile_type_names[0]
+        self._promote_observed_shape(expected, {}, {name: expected})
 
     def _profile_bound(self, constant_values: tuple[Any, ...], type_values: tuple[Any, ...]) -> None:
         if not self._profiling_active:
@@ -1654,9 +1712,18 @@ def _build_dispatch_code(dispatcher: "_SpecializationDispatcher") -> types.Funct
             constant_values += ","
         if len(dispatcher.profile_type_names) == 1:
             type_values += ","
-        lines.append(
-            f"{indent}{state_name}._profile_bound(({constant_values}), ({type_values}))"
-        )
+        if len(dispatcher.profile_constant_names) == 1 and not dispatcher.profile_type_names:
+            lines.append(
+                f"{indent}{state_name}._profile_one_constant({dispatcher.profile_constant_names[0]})"
+            )
+        elif len(dispatcher.profile_type_names) == 1 and not dispatcher.profile_constant_names:
+            lines.append(
+                f"{indent}{state_name}._profile_one_type({dispatcher.profile_type_names[0]})"
+            )
+        else:
+            lines.append(
+                f"{indent}{state_name}._profile_bound(({constant_values}), ({type_values}))"
+            )
     lines.append(f"{indent}return __pex_result")
 
     source = "\n".join(lines)
@@ -1701,9 +1768,18 @@ def _build_async_dispatch_code(dispatcher: "_SpecializationDispatcher") -> types
             constant_values += ","
         if len(dispatcher.profile_type_names) == 1:
             type_values += ","
-        lines.append(
-            f"{indent}{state_name}._profile_bound(({constant_values}), ({type_values}))"
-        )
+        if len(dispatcher.profile_constant_names) == 1 and not dispatcher.profile_type_names:
+            lines.append(
+                f"{indent}{state_name}._profile_one_constant({dispatcher.profile_constant_names[0]})"
+            )
+        elif len(dispatcher.profile_type_names) == 1 and not dispatcher.profile_constant_names:
+            lines.append(
+                f"{indent}{state_name}._profile_one_type({dispatcher.profile_type_names[0]})"
+            )
+        else:
+            lines.append(
+                f"{indent}{state_name}._profile_bound(({constant_values}), ({type_values}))"
+            )
     lines.append(f"{indent}return __pex_result")
 
     source = "\n".join(lines)

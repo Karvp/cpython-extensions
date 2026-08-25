@@ -1,8 +1,8 @@
 # Architecture
 
-Current documented release: **1.2.0**.
+Current documented release: **1.3.0**.
 
-Version 1.2.0 keeps the existing fail-closed switch/inline/goto transformation model, adds a shared specialization/partial-evaluation subsystem, and renovates the explicit CPython 3.13 live-switch backend with an optional fused native dispatcher. Benchmark harnesses observe the architecture; they do not define semantics.
+Version 1.3.0 keeps the fail-closed transformation model, adds bounded automatic runtime qualification, removes duplicated transformation-analysis work, improves adaptive specialization warm-up, and makes explicit `switch(mode="auto", live_threshold=...)` selection plan-aware. Benchmark harnesses observe the architecture; they do not define semantics.
 
 ## Overview
 
@@ -19,6 +19,7 @@ src/python_extensions/
   switch.py        switch syntax recognition, portable/live planning and lowering
   _livegate.c      optional fused CPython 3.13 live-route lookup + gate write
   _specialize.py   partial evaluation, guarded specialization, adaptive hotpaths
+  _runtime.py      bounded import/first-use environment and feature qualification
   inline.py        registration, call-site analysis, inlining and optimization
   goto.py          label/goto recognition, strict CFG/exception validation
   compose.py       canonical multi-extension composition
@@ -28,7 +29,7 @@ src/python_extensions/
     dataflow.py     shared data-flow analysis
     model.py        transformation data model
     report.py       transformation reporting
-    verify.py       generated-code verification
+    verify.py       generated-code verification + bounded weak result cache
 ```
 
 ## Transformation pipeline
@@ -50,6 +51,16 @@ switch -> partial -> inline -> goto -> specialize/hotpath
 
 The order is part of the public architecture. Switch may recompile source and therefore runs first. Partial evaluation should expose constants before inlining. Goto resolves pseudo labels after static code growth. Guarded specialization/hotpath wraps or modifies the final verified function. `specialize` and `hotpath` are alternative final layers.
 
+## Runtime qualification and bounded analysis state
+
+`python_extensions._runtime` runs a small package-owned qualification suite during root import. It verifies the supported CPython 3.13 wordcode/alignment contract, required opcodes, `CodeType.replace`, exception-table decoding, the shared CFG/stack verifier, portable switch execution, and goto prerequisites before application decorators begin transforming user functions. The probes do not call application code.
+
+Historically lazy bytecode-dependent systems remain lazy. Inline/specialization dependency probes and mutation-sensitive live-layout/native checks run on first use or through `runtime_diagnostics(full=True)`. Results and failures are cached per process under a lock. Cached failure state stores only detached type/message metadata rather than traceback-bearing exception objects.
+
+The shared verifier also uses a bounded identity/weakref cache. It avoids `CodeType.__hash__` because code constants may contain unhashable objects, and weak references ensure cached verification cannot keep transformed code alive. Transformation reporting reuses the verifier result instead of rebuilding the same CFG.
+
+See [`RUNTIME_DIAGNOSTICS.md`](RUNTIME_DIAGNOSTICS.md).
+
 ## Switch architecture and invariants
 
 ### Portable compiler
@@ -60,7 +71,7 @@ When a route shape is provably suitable, the portable compiler can select bounde
 
 Typed mode includes exact runtime type in route identity. Optimized per-type partitions are selected only when metaclass/hash/equality assumptions are proven; custom-metaclass plans retain the conservative representation.
 
-Portable plan strength is important to performance policy. A compact direct/expression/statement template may beat live dispatch even at large route counts and should not be discarded simply because a switch is large.
+Portable plan strength is part of 1.3.0 auto-selection policy. When an explicit `live_threshold` is supplied, compact direct-value/expression-template/statement-template plans veto live selection even above the numerical threshold. The already-analyzed portable plan is reused when portable wins, avoiding a second planning pass.
 
 ### Live compiler
 
@@ -125,7 +136,7 @@ Portable transformed paths avoid global hot-path locks. Registration, decoration
 
 Live switch concurrency is backend-mode-specific. Shared `fast` mutates one code object and is only valid under a single-active-call contract. Safer modes use thread/depth/per-call clones. Native dispatcher clone construction copies immutable acceleration structures without rehashing user objects.
 
-Hotpath profiling state is bounded by both shape count and total profile budget. Profiling terminates; megamorphic traffic cannot grow state without bound.
+Hotpath profiling state is bounded by both shape count and total profile budget. The common monomorphic warm-up keeps the current shape/count in scalar dispatcher state and flushes it into the bounded table only when traffic changes shape, reducing per-call profiling work without changing promotion semantics. Profiling terminates; megamorphic traffic cannot grow state without bound.
 
 ## Compatibility boundary
 

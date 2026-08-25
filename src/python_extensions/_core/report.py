@@ -3,9 +3,8 @@ from __future__ import annotations
 import types
 from collections.abc import Iterable
 
-from .cfg import build_cfg
 from .model import ControlFlowGraph, TransformationReport, VerificationResult
-from .verify import BytecodeVerificationError, verify_cfg
+from .verify import BytecodeVerificationError, verify_code
 
 
 def make_report_from_verified_cfg(
@@ -46,10 +45,16 @@ def make_report(
     *,
     details: Iterable[tuple[str, object]] = (),
 ) -> TransformationReport:
-    cfg = build_cfg(final)
-    verification = verify_cfg(cfg)
-    return make_report_from_verified_cfg(
-        feature, original, cfg, verification, details=details
+    verification = verify_code(final)
+    return TransformationReport(
+        feature=feature,
+        original_code_bytes=len(original.co_code),
+        final_code_bytes=len(final.co_code),
+        blocks=verification.total_blocks,
+        reachable_blocks=verification.reachable_blocks,
+        max_stack_depth=verification.max_stack_depth,
+        verifier_warnings=verification.warnings,
+        details=tuple(details),
     )
 
 

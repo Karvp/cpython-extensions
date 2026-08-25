@@ -223,17 +223,26 @@ def _jump_encoding(
     return opcode, bytes_be
 
 
-def _active_exception_regions(code: types.CodeType, offset: int) -> tuple[tuple[int, int, bool], ...]:
+def _exception_entries(code: types.CodeType):
+    return tuple(getattr(dis.Bytecode(code), "exception_entries", ()))
+
+
+def _active_exception_regions(
+    code: types.CodeType,
+    offset: int,
+    entries=None,
+) -> tuple[tuple[int, int, bool], ...]:
     """Return the semantic exception-handler stack active at *offset*.
 
     Physical exception-table ranges are an encoding detail.  CPython may split
     one logical protected region around ``yield``/``await`` suspension points
     while retaining the same handler target, unwind depth, and ``lasti`` policy.
     Strict goto therefore compares those semantic handler properties rather than
-    range coordinates.  The post-patch bytecode verifier separately proves that
-    operand-stack depths remain compatible at the actual jump target.
+    range coordinates.  Callers transforming one function pass a single parsed
+    exception-entry tuple so marker scans do not repeatedly decode the table.
     """
-    entries = getattr(dis.Bytecode(code), "exception_entries", ())
+    if entries is None:
+        entries = _exception_entries(code)
     return tuple(
         (entry.target, entry.depth, entry.lasti)
         for entry in entries
@@ -242,7 +251,7 @@ def _active_exception_regions(code: types.CodeType, offset: int) -> tuple[tuple[
 
 
 def _marker_exception_signature(
-    code: types.CodeType, statement: _PseudoStatement
+    code: types.CodeType, statement: _PseudoStatement, entries=None
 ) -> tuple[tuple[int, int, bool], ...]:
     """Return one stable protected-region signature for a pseudo statement.
 
@@ -254,7 +263,7 @@ def _marker_exception_signature(
     """
 
     signatures = {
-        _active_exception_regions(code, offset)
+        _active_exception_regions(code, offset, entries)
         for offset in range(statement.start_offset, statement.end_offset + _WORD, _WORD)
     }
     if len(signatures) != 1:
@@ -272,15 +281,16 @@ def _validate_control_flow(
     labels: dict[str, _PseudoStatement],
     *,
     mode: str,
+    entries=None,
 ) -> None:
     if mode == "unsafe":
         return
     if mode != "strict":
         raise ValueError("goto mode must be 'strict' or 'unsafe'")
 
-    exception_targets = {
-        entry.target for entry in getattr(dis.Bytecode(code), "exception_entries", ())
-    }
+    if entries is None:
+        entries = _exception_entries(code)
+    exception_targets = {entry.target for entry in entries}
     for statement in gotos:
         # Strict permission is defined at the lexical label marker, matching
         # ordinary fallthrough into that statement.  The patcher may later jump
@@ -288,8 +298,8 @@ def _validate_control_flow(
         # footprint; compiler-generated cleanup immediately after the label must
         # not make an otherwise-valid lexical jump look cross-region.
         target = labels[statement.name].start_offset
-        source_signature = _marker_exception_signature(code, statement)
-        target_signature = _active_exception_regions(code, target)
+        source_signature = _marker_exception_signature(code, statement, entries)
+        target_signature = _active_exception_regions(code, target, entries)
         if source_signature != target_signature:
             raise GotoControlFlowError(
                 f"goto {statement.name!r} crosses a protected exception/cleanup region; "
@@ -306,6 +316,7 @@ def _patch_code(
     code: types.CodeType, *, mode: str = "strict"
 ) -> tuple[types.CodeType, tuple[_SyntheticJump, ...]]:
     pseudo = _scan(code)
+    entries = _exception_entries(code)
     labels: dict[str, _PseudoStatement] = {}
     gotos: list[_PseudoStatement] = []
 
@@ -321,7 +332,7 @@ def _patch_code(
         if statement.name not in labels:
             raise MissingLabelError(f"undefined goto label: {statement.name!r}")
 
-    _validate_control_flow(code, gotos, labels, mode=mode)
+    _validate_control_flow(code, gotos, labels, mode=mode, entries=entries)
     raw = bytearray(code.co_code)
     synthetic_jumps: list[_SyntheticJump] = []
 
@@ -345,7 +356,7 @@ def _patch_code(
                 label_statement.name,
                 label_statement.start_offset,
                 target,
-                _active_exception_regions(code, label_statement.start_offset),
+                _active_exception_regions(code, label_statement.start_offset, entries),
             )
         )
 
@@ -383,7 +394,7 @@ def _patch_code(
                 goto_statement.name,
                 opcode_offset,
                 target,
-                _marker_exception_signature(code, goto_statement),
+                _marker_exception_signature(code, goto_statement, entries),
             )
         )
 
@@ -398,6 +409,7 @@ def _prove_synthetic_jumps(
     mode: str,
 ) -> int:
     """Prove every emitted synthetic jump against the final verified CFG."""
+    entries = _exception_entries(code) if mode == "strict" else ()
     by_offset = {item.offset: item for item in cfg.instructions}
     instruction_to_block: dict[int, Any] = {}
     for block in cfg.blocks.values():
@@ -435,7 +447,7 @@ def _prove_synthetic_jumps(
                 f"to {jump.target_offset}"
             )
         if mode == "strict":
-            final_signature = _active_exception_regions(code, jump.source_offset)
+            final_signature = _active_exception_regions(code, jump.source_offset, entries)
             if final_signature != jump.source_exception_signature:
                 raise GotoControlFlowError(
                     f"synthetic {jump.action} {jump.name!r} changed protected-region "

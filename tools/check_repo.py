@@ -114,7 +114,7 @@ def main() -> int:
             errors.append(f"version drift: {path.relative_to(ROOT)} does not contain {needle!r}")
 
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    for needle in ('name = "cpython-extensions"', 'requires-python = ">=3.13,<3.14"', 'license = "MPL-2.0"', 'bytecode>=0.17,<0.18', 'twine>=5,<7', 'trove-classifiers>=2026.6.1.19', 'Programming Language :: Python :: Implementation :: CPython', '[project.urls]', 'https://github.com/Karvp/cpython-extensions'):
+    for needle in ('name = "cpython-extensions"', 'requires-python = ">=3.13,<3.14"', 'license = "GPL-3.0-only"', 'bytecode>=0.17,<0.18', 'twine>=5,<7', 'trove-classifiers>=2026.6.1.19', 'Programming Language :: Python :: Implementation :: CPython', '[project.urls]', 'https://github.com/Karvp/cpython-extensions'):
         if needle not in pyproject:
             errors.append(f"pyproject invariant missing: {needle}")
 
@@ -170,55 +170,125 @@ def main() -> int:
                     f"broken local markdown link in {path.relative_to(ROOT)}: {href}"
                 )
 
-    # Release 1.2.0 introduces a new real-backend evidence schema.  Keep the
-    # historical portable scaling files immutable, but require the extensive
-    # live workload matrix for the current release instead of fabricating a
-    # V120 copy of older evidence.
+    # Release 1.3.0 keeps the 1.2 live-dispatch workload evidence as an
+    # immutable historical control and adds a separate optimization evidence
+    # schema for transformation/profiling cost.  Do not rewrite historical
+    # V110/V122 provenance merely to match the current package version.
+    primary_evidence = ROOT / "benchmarks/results/BENCHMARK_PRIMARY_V130.json"
+    if not primary_evidence.is_file():
+        errors.append(f"current-release primary benchmark evidence is missing: {primary_evidence.relative_to(ROOT)}")
+    else:
+        try:
+            primary = json.loads(primary_evidence.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"cannot read V130 primary benchmark evidence: {exc}")
+        else:
+            if primary.get("schema") != "cpython-extensions-v130-primary-adoption-comparison-v2":
+                errors.append("unexpected V130 primary benchmark evidence schema")
+            if primary.get("package_version") != "1.3.0":
+                errors.append("V130 primary benchmark does not identify package version 1.3.0")
+            if not str(primary.get("python", "")).startswith("3.13.5"):
+                errors.append("V130 primary benchmark does not identify the certified CPython 3.13.5 host")
+            method = primary.get("method", {})
+            if int(method.get("processes", 0)) < 3:
+                errors.append("V130 primary benchmark must use at least three fresh processes")
+            if int(method.get("route_size", 0)) != 1024:
+                errors.append("V130 primary benchmark headline must use 1,024-way routing")
+            summary = primary.get("summary", {})
+            routers = {row.get("key_kind"): row for row in summary.get("routers", [])}
+            for key_kind in ("int", "str"):
+                row = routers.get(key_kind, {})
+                if int(row.get("route_count", 0)) != 1024:
+                    errors.append(f"V130 primary {key_kind} router does not contain 1,024 routes")
+                    continue
+                if float(row.get("speedup_vs_if_elif", 0.0)) < 50.0:
+                    errors.append(f"V130 primary {key_kind} router does not retain the certified large if/elif scaling advantage")
+                if float(row.get("speedup_vs_match", 0.0)) < 50.0:
+                    errors.append(f"V130 primary {key_kind} router does not retain the certified large match scaling advantage")
+                dict_ratio = float(row.get("extension_over_dict_ratio", 99.0))
+                if not 0.8 <= dict_ratio <= 1.25:
+                    errors.append(f"V130 primary {key_kind} router is no longer dictionary-class versus the fairness control")
+                timing = row.get("timing", {})
+                for name in ("if_elif", "match", "dict_get", "extension"):
+                    if float(timing.get(name, {}).get("median_ns", 0.0)) <= 0.0:
+                        errors.append(f"V130 primary {key_kind} router has invalid timing data for {name}")
+            inline = summary.get("inline", {})
+            if float(inline.get("speedup", 0.0)) <= 1.0:
+                errors.append("V130 primary benchmark does not record an inline benefit")
+            goto = summary.get("goto", {})
+            if float(goto.get("speedup_vs_explicit_state", 0.0)) < 2.0:
+                errors.append("V130 primary benchmark does not record the intended-workload goto benefit")
+            if float(goto.get("structured_reference_ns", 0.0)) <= 0.0:
+                errors.append("V130 primary benchmark is missing the structured goto fairness control")
+
+    v130_evidence = ROOT / "benchmarks/results/BENCHMARK_OPTIMIZATION_V130.json"
+    if not v130_evidence.is_file():
+        errors.append(f"current-release optimization benchmark evidence is missing: {v130_evidence.relative_to(ROOT)}")
+    else:
+        try:
+            optimization = json.loads(v130_evidence.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"cannot read V130 optimization evidence: {exc}")
+        else:
+            summary = optimization.get("summary", {})
+            if summary.get("schema") != "cpython-extensions-v130-optimization-evidence":
+                errors.append("unexpected V130 optimization evidence schema")
+            if summary.get("python") != "3.13.5":
+                errors.append("V130 optimization evidence does not identify the certified CPython 3.13.5 host")
+            if int(summary.get("processes_per_version", 0)) < 3:
+                errors.append("V130 optimization evidence must use at least three fresh processes per version")
+            construction = summary.get("construction_ns", {})
+            for name in ("goto", "switch_auto", "inline", "partial", "specialize"):
+                row = construction.get(name, {})
+                if float(row.get("speedup", 0.0)) <= 1.0:
+                    errors.append(f"V130 optimization evidence does not record a construction improvement for {name}")
+            if float(summary.get("hotpath_profile_ns", {}).get("speedup", 0.0)) < 1.5:
+                errors.append("V130 optimization evidence does not record the certified hotpath profiling improvement")
+            import_ratio = float(summary.get("fresh_import_ms", {}).get("ratio", 99.0))
+            if not 1.0 <= import_ratio < 1.5:
+                errors.append("V130 import-cost evidence is outside the documented bounded qualification overhead")
+            steady_identical = summary.get("steady_code_identical", {})
+            required_steady = {
+                "goto", "switch_portable", "switch_native", "inline",
+                "partial", "specialize", "hotpath_promoted",
+            }
+            for name in sorted(required_steady):
+                if steady_identical.get(name) is not True:
+                    errors.append(f"V130 evidence does not record byte-identical steady-state code for {name}")
+
     live_evidence = ROOT / "benchmarks/results/BENCHMARK_LIVE_EXTENSIVE_V122.json"
     if not live_evidence.is_file():
-        errors.append(f"current-release live benchmark evidence is missing: {live_evidence.relative_to(ROOT)}")
+        errors.append(f"historical live benchmark evidence is missing: {live_evidence.relative_to(ROOT)}")
     else:
         try:
             live = json.loads(live_evidence.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            errors.append(f"cannot read live benchmark evidence: {exc}")
+            errors.append(f"cannot read historical live benchmark evidence: {exc}")
         else:
             if live.get("schema") != "cpython-extensions-live-v122-extensive-certification":
-                errors.append("unexpected live benchmark evidence schema")
+                errors.append("unexpected historical live benchmark evidence schema")
             if int(live.get("broad_timed_dispatches", 0)) < 200_000_000:
-                errors.append("live benchmark evidence does not contain the certified broad workload volume")
+                errors.append("historical live benchmark evidence does not contain the certified broad workload volume")
             correctness = live.get("correctness", {})
             if correctness.get("pytest") != "450 passed":
-                errors.append("live benchmark evidence does not record the 450-test correctness gate")
+                errors.append("historical V122 evidence does not retain its original 450-test correctness record")
             if int(correctness.get("live_harness_full_calls", 0)) < 1_239_100:
-                errors.append("live benchmark evidence does not record the full live compatibility harness")
+                errors.append("historical live evidence does not record the full compatibility harness")
 
-            rows = [row for row in live.get("broad_matrix", []) if isinstance(row, dict)]
-            row_keys = {(row.get("kind"), row.get("routes"), row.get("pattern")) for row in rows}
-            required_rows = {
-                ("vm_dense", 64, "random"),
-                ("vm_dense", 1024, "random"),
-                ("parser_int", 256, "skewed"),
-                ("http_server", 64, "random"),
-                ("protocol_sparse", 256, "random"),
-                ("direct_control", 256, "random"),
-            }
-            for row_key in sorted(required_rows):
-                if row_key not in row_keys:
-                    errors.append(f"live benchmark evidence missing workload row: {row_key}")
-            vm_2048 = {
-                (row.get("routes"), row.get("pattern")): row
-                for row in live.get("vm_2048", [])
-                if isinstance(row, dict)
-            }
-            if (2048, "random") not in vm_2048:
-                errors.append("live benchmark evidence missing 2048-route VM random row")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for needle in ("Normal Python vs extension support", "1,024-way source-level router", "133.7×", "BENCHMARK_PRIMARY_V130", "1.94×", "runtime_diagnostics(full=True)", "GPL-3.0-only"):
+        if needle not in readme:
+            errors.append(f"README is not synchronized with 1.3.0 evidence/contract: missing {needle!r}")
 
-            readme = (ROOT / "README.md").read_text(encoding="utf-8")
-            if "202,798,080" not in readme:
-                errors.append("README live benchmark volume is not synchronized with evidence")
-            if "2.47×" not in readme:
-                errors.append("README 2048-route live VM result is not synchronized with evidence")
+    benchmark_readme = (ROOT / "benchmarks/README.md").read_text(encoding="utf-8")
+    hierarchy_markers = (
+        "## Primary benchmark: normal Python vs extension support (V130)",
+        "## Mode/backend comparison: 1.2.0 extensive live workload matrix",
+        "## Release-to-release improvement: 1.3.0 transformation/profiling evidence",
+    )
+    positions = [benchmark_readme.find(item) for item in hierarchy_markers]
+    if any(position < 0 for position in positions) or positions != sorted(positions):
+        errors.append("benchmark README must present normal-Python comparison before mode/backend and version-to-version evidence")
 
     # These are intentionally historical evidence IDs.  Their package_version
     # fields remain tied to the release that generated them; 1.2.0 docs point
@@ -233,11 +303,11 @@ def main() -> int:
             errors.append(f"historical benchmark control is missing: {rel}")
 
     license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
-    if not license_text.startswith("Mozilla Public License Version 2.0"):
-        errors.append("LICENSE is not the canonical MPL 2.0 text")
+    if "GNU GENERAL PUBLIC LICENSE" not in license_text[:200] or "Version 3, 29 June 2007" not in license_text[:300]:
+        errors.append("LICENSE is not the canonical GNU GPL version 3 text")
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
-    if "license: MPL-2.0" not in citation:
-        errors.append("CITATION.cff license metadata is not MPL-2.0")
+    if "license: GPL-3.0-only" not in citation:
+        errors.append("CITATION.cff license metadata is not GPL-3.0-only")
     if 'repository-code: "https://github.com/Karvp/cpython-extensions"' not in citation:
         errors.append("CITATION.cff repository-code does not identify the canonical repository")
 
@@ -258,6 +328,15 @@ def main() -> int:
         "CONTRIBUTING.md",
         "LICENSE",
         ".github/REPOSITORY_METADATA.md",
+        "docs/RUNTIME_DIAGNOSTICS.md",
+        "PYTHON_EXTENSIONS_1.3.0_CERTIFICATION.txt",
+        "RELEASE_AUDIT_1.3.0.txt",
+        "benchmarks/results/BENCHMARK_PRIMARY_V130.json",
+        "benchmarks/results/BENCHMARK_PRIMARY_V130.md",
+        "benchmarks/scripts/benchmark_primary_v130.py",
+        "benchmarks/results/BENCHMARK_OPTIMIZATION_V130.json",
+        "benchmarks/results/BENCHMARK_OPTIMIZATION_V130.md",
+        "benchmarks/scripts/benchmark_optimization_v130.py",
     ]
     for rel in required:
         if not (ROOT / rel).exists():

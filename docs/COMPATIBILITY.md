@@ -1,6 +1,6 @@
 # Compatibility
 
-Current supported release: **1.2.0**.
+Current supported release: **1.3.0**.
 
 ## Supported runtime
 
@@ -10,10 +10,10 @@ Current supported release: **1.2.0**.
 | Python | `>=3.13,<3.14` |
 | Primary certification interpreter | CPython 3.13.5 |
 | Portable transforms | Windows, Linux, macOS on CPython 3.13 |
-| Optional native live accelerator | CPython 3.13 platform extension; official wheels should contain it |
+| Optional native live accelerator | CPython 3.13 platform extension; current tagged Linux wheel contains it |
 | Free-threaded CPython | portable paths only; live mode not certified |
 
-Most transformations are implemented in Python but deliberately depend on CPython 3.13 bytecode and exception-table behavior. “Python source” does **not** imply interpreter portability.
+Most transformations are implemented in Python but deliberately depend on CPython 3.13 bytecode and exception-table behavior. “Python source” does **not** imply interpreter portability. Version 1.3.0 makes that boundary executable: root import performs bounded package-owned qualification before decorators run, and `runtime_diagnostics(full=True)` exposes the deeper live/inline/specialization checks.
 
 ## Not currently certified
 
@@ -27,6 +27,14 @@ The project does not currently claim production certification for:
 - direct use of `python_extensions._livegate` outside the public switch API/runtime self-tests.
 
 Unsupported runtimes may fail explicitly rather than attempting an unsafe transformation.
+
+## Runtime qualification boundary
+
+`import python_extensions` must succeed only when the core CPython 3.13 assumptions required by the package are present. The automatic probe checks wordcode alignment, required opcodes, `CodeType.replace`, exception-table decoding, the shared verifier, portable switch execution, and goto prerequisites. It executes only package-owned synthetic functions.
+
+The default probe intentionally does **not** force-import `bytecode`, inline, specialization, or the native live accelerator. Those historically lazy or mutation-sensitive checks remain deferred to first use or `runtime_diagnostics(full=True)`. This preserves the source-checkout contract where switch/goto remain usable even if optional/lazy dependencies have not yet been installed.
+
+A failed core qualification is cached and future package use fails consistently. Cached failure state is detached from traceback frames. Diagnostic dictionaries returned to callers are copies and can be mutated without altering process qualification state.
 
 ## Native live accelerator
 
@@ -56,7 +64,7 @@ Release validation declares `twine>=5,<7`; Twine 6.2.0 is the certified line. CI
 
 Twine is validation tooling, not the upload credential path. PyPI publication uses GitHub OIDC Trusted Publishing. `tools/install_dependencies.py` reads declared release dependencies from `pyproject.toml` without installing the local project first, preserving the clean tagged tree required by release preflight.
 
-The 1.2.0 build is no longer universally `py3-none-any`: wheels that contain `_livegate` are CPython/platform-specific. The source distribution includes `_livegate.c` and can fall back to a no-native installation when the optional extension cannot be compiled.
+The release is not universally `py3-none-any`: wheels that contain `_livegate` are CPython/platform-specific. The current tagged workflow publishes one CPython 3.13 manylinux x86-64 wheel plus the sdist. Windows/macOS installs currently use the sdist and build the optional accelerator when a suitable compiler is available; portable/ctypes functionality remains available if the optional C build is skipped. The source distribution includes `_livegate.c`.
 
 ## Source availability requirements
 

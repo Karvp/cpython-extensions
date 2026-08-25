@@ -2,6 +2,44 @@
 
 This changelog records supported public releases. Internal benchmark/checkpoint labels remain in benchmark filenames when they are needed to preserve historical evidence, but they are not release versions.
 
+## 1.3.0 — 2026-08-25
+
+Optimization, runtime-qualification, and licensing release for CPython 3.13. The release keeps the established transformed hot paths semantics-preserving while reducing decorator/profiling overhead and making deployment assumptions observable before application transformations run.
+
+### Automatic runtime qualification
+
+- Added bounded package-owned runtime self-tests during `import python_extensions` for CPython 3.13 wordcode/alignment, required opcodes, `CodeType.replace`, exception-table decoding, the shared verifier, portable switch execution, and goto prerequisites.
+- Added public `runtime_diagnostics()`; `full=True` additionally qualifies live-switch layout/native acceleration and historically lazy inline/specialization dependencies and probes.
+- Cached successful and failed qualification per process with detached diagnostics; cached failures store only type/message metadata so traceback frames are not retained.
+- Kept free-threaded behavior fail-closed: live mutation/native import remains unsupported while portable paths can still qualify.
+- Added concurrency, cache-bound, weak-retention, failure-cache, and no-application-code-execution regressions.
+
+### General optimization pass
+
+- Added an identity/weakref bounded verifier cache and reused verified results in transformation reports, removing duplicate CFG/stack analysis across composed transformations.
+- Reused parsed exception-table entries across strict goto validation/proof and reduced repeated signature analysis in `partial()`.
+- Added cheap inline code-shape guards that skip loop-only/local-slot/exception decoding passes when they cannot contribute.
+- Reworked monomorphic hotpath profiling around scalar current-shape counters and direct one-constant/one-type paths, reducing pre-promotion profiling overhead by about **1.94×** in the committed V130 evidence.
+- Made `switch(mode="auto", live_threshold=...)` plan-aware: direct-value, expression-template, and statement-template portable plans veto live mutation even when the explicit threshold is exceeded; the analyzed portable plan is reused when portable wins.
+- Rejected a more aggressive switch source-location shortcut after structural tests showed it changed CPython CFG shape and disabled an existing stack-payload optimization.
+
+### Qualification and evidence
+
+- Added `BENCHMARK_PRIMARY_V130.{json,md}` and `benchmark_primary_v130.py` as the **first user-facing benchmark**, using intended workloads and three fresh processes rather than tiny crossover cases.
+- Made a **1,024-way source-level router** the headline adoption benchmark. On the certified host, integer routing records about **133.7× over `if/elif` and 142.7× over `match`**; string routing records about **71.1× / 75.1×**. A bound `dict.get` control stays beside the headline and shows the extension is within roughly 10–12% of hand-written hash-table dispatch.
+- The same primary suite records about **1.33×** for a frozen helper vs ordinary call and **2.67×** for strict goto vs an explicit three-state Python dispatcher, while retaining a naturally structured loop control.
+- Kept the retained V110 portable-switch scaling evidence next in the hierarchy to show crossover behavior from small route counts through 1,024 cases.
+- Kept V122 portable/ctypes/native live results as the **secondary mode/backend comparison**, not as the headline extension-adoption benchmark.
+- Added `BENCHMARK_OPTIMIZATION_V130.{json,md}` as the third-level 1.2→1.3 implementation comparison, separating construction/profiling costs from steady-state code.
+- Recorded construction improvements of roughly **1.15× goto**, **1.13× switch-auto**, **1.24× inline**, **1.07× partial**, and **1.18× explicit specialize** on the certified CPython 3.13.5 host, plus about **1.94× faster** active monomorphic hotpath profiling.
+- Confirmed representative steady-state transformed `co_code` fingerprints are byte-identical between 1.2.0 and 1.3.0 for goto, portable/native switch, inline, partial, explicit specialize, and promoted hotpath.
+- Retained the full **8,316,000-call** specialization adversarial harness and **1,239,100-call** live-switch compatibility harness as release gates.
+
+### Licensing and documentation
+
+- Relicensed the current source and 1.3.0 release under **GPL-3.0-only**. Releases previously distributed under MPL-2.0 retain their historical license grants.
+- Added dedicated runtime-qualification documentation and synchronized architecture, compatibility, comprehensive guide, security, contributor, benchmark, repository metadata, and release guidance with the 1.3.0 behavior.
+
 ## 1.2.0 — 2026-08-22
 
 Feature and architecture release for CPython 3.13. It adds guarded specialization/partial evaluation and renovates the explicit live switch backend with an optional fused native C dispatcher. Portable switch remains the production default.

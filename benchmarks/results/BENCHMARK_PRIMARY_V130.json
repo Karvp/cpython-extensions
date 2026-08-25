@@ -1,0 +1,788 @@
+{
+  "schema": "cpython-extensions-v130-primary-adoption-comparison-v2",
+  "benchmark": "normal Python source dispatch vs extension support",
+  "package_version": "1.3.0",
+  "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+  "platform": "Linux-6.18.35-x86_64-with-glibc2.41",
+  "method": {
+    "timer": "timeit.repeat",
+    "aggregation": "median of per-process medians",
+    "processes": 3,
+    "route_size": 1024,
+    "target_dispatches_per_sample": 50000,
+    "repeat": 5,
+    "warmup_batches": 20,
+    "call_number": 120000,
+    "call_warmup": 500,
+    "router_hit_distribution": "uniform successful hits over every route in deterministic scrambled order",
+    "router_misses": "exhaustive correctness validation only; excluded from timing"
+  },
+  "summary": {
+    "routers": [
+      {
+        "key_kind": "int",
+        "route_count": 1024,
+        "backend": "portable-direct-value-v18",
+        "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+        "timing": {
+          "if_elif": {
+            "median_ns": 7624.5248413116715,
+            "process_medians_ns": [
+              7624.5248413116715,
+              8412.081990561795,
+              7574.333760580291
+            ]
+          },
+          "match": {
+            "median_ns": 8137.745605471536,
+            "process_medians_ns": [
+              7791.972757973756,
+              8137.745605471536,
+              8237.44917805939
+            ]
+          },
+          "dict_get": {
+            "median_ns": 51.80784098483363,
+            "process_medians_ns": [
+              53.35133870335943,
+              51.80784098483363,
+              49.638854984768166
+            ]
+          },
+          "extension": {
+            "median_ns": 57.02884928645199,
+            "process_medians_ns": [
+              60.47033691373531,
+              57.02884928645199,
+              55.253641763804616
+            ]
+          }
+        },
+        "speedup_vs_if_elif": 133.69592647774124,
+        "speedup_vs_match": 142.6952447277377,
+        "extension_over_dict_ratio": 1.1007764114923602,
+        "code_bytes": {
+          "if_elif": 17420,
+          "match": 19466,
+          "dict_get": 20,
+          "extension": 74
+        }
+      },
+      {
+        "key_kind": "str",
+        "route_count": 1024,
+        "backend": "portable-direct-value-v18",
+        "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+        "timing": {
+          "if_elif": {
+            "median_ns": 4906.023417156069,
+            "process_medians_ns": [
+              4677.69167073843,
+              5011.357137045999,
+              4906.023417156069
+            ]
+          },
+          "match": {
+            "median_ns": 5180.20935058594,
+            "process_medians_ns": [
+              5409.090942385767,
+              5180.20935058594,
+              5096.961669924978
+            ]
+          },
+          "dict_get": {
+            "median_ns": 61.80432129040033,
+            "process_medians_ns": [
+              61.80432129040033,
+              60.34737141946689,
+              61.98767089904411
+            ]
+          },
+          "extension": {
+            "median_ns": 68.95955403466806,
+            "process_medians_ns": [
+              68.14235432861527,
+              69.89597575261334,
+              68.95955403466806
+            ]
+          }
+        },
+        "speedup_vs_if_elif": 71.14349107724307,
+        "speedup_vs_match": 75.1195309062134,
+        "extension_over_dict_ratio": 1.1157723698743878,
+        "code_bytes": {
+          "if_elif": 17928,
+          "match": 19974,
+          "dict_get": 20,
+          "extension": 74
+        }
+      }
+    ],
+    "inline": {
+      "normal_python_ns": 59.89717499990851,
+      "extension_ns": 46.13051666713848,
+      "speedup": 1.3283581620947589,
+      "process_speedups": [
+        1.2954116417974078,
+        1.3283581620947589,
+        1.3782577898402075
+      ]
+    },
+    "goto": {
+      "explicit_state_python_ns": 4332.989500009414,
+      "extension_ns": 1652.443000011772,
+      "structured_reference_ns": 1771.9985000136755,
+      "speedup_vs_explicit_state": 2.670971621419072,
+      "extension_over_structured_ratio": 0.9325306990942821,
+      "process_speedups": [
+        2.687312430493551,
+        2.5329011852699006,
+        2.670971621419072
+      ]
+    }
+  },
+  "processes": [
+    {
+      "pid": 4017,
+      "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+      "platform": "Linux-6.18.35-x86_64-with-glibc2.41",
+      "routers": [
+        {
+          "key_kind": "int",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 7624.5248413116715,
+              "best_ns": 7356.852722170682,
+              "stdev_ns": 211.52066630777892,
+              "samples_ns": [
+                7974.156453450602,
+                7624.5248413116715,
+                7356.852722170682,
+                7450.0751749649135,
+                7644.9949544255
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 7791.972757973756,
+              "best_ns": 7673.482137047587,
+              "stdev_ns": 117.6798648429228,
+              "samples_ns": [
+                7787.0017700191565,
+                7982.538981117967,
+                7673.482137047587,
+                7966.816487630276,
+                7791.972757973756
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 53.35133870335943,
+              "best_ns": 50.63165282870319,
+              "stdev_ns": 6.312917357076286,
+              "samples_ns": [
+                67.98055012894692,
+                51.532979328250406,
+                50.63165282870319,
+                55.95770263359483,
+                53.35133870335943
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 60.47033691373531,
+              "best_ns": 56.49753824499282,
+              "stdev_ns": 3.9765805136579266,
+              "samples_ns": [
+                67.40665689971189,
+                64.64147949321783,
+                56.49753824499282,
+                58.631551109559574,
+                60.47033691373531
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 126.08702432381897,
+          "speedup_vs_match": 128.85611616633605,
+          "extension_over_dict_ratio": 1.1334361683023262,
+          "code_bytes": {
+            "if_elif": 17420,
+            "match": 19466,
+            "dict_get": 20,
+            "extension": 74
+          }
+        },
+        {
+          "key_kind": "str",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 4677.69167073843,
+              "best_ns": 4613.803995768643,
+              "stdev_ns": 234.05079668310196,
+              "samples_ns": [
+                5249.322631836751,
+                4613.803995768643,
+                4655.487121580741,
+                4755.786478678285,
+                4677.69167073843
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 5409.090942385767,
+              "best_ns": 5210.2163492819445,
+              "stdev_ns": 142.09254451169588,
+              "samples_ns": [
+                5409.090942385767,
+                5560.016723628788,
+                5210.2163492819445,
+                5491.588745118458,
+                5217.371378577844
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 61.80432129040033,
+              "best_ns": 58.82560221344886,
+              "stdev_ns": 3.8246223211216623,
+              "samples_ns": [
+                69.37046305444117,
+                61.80432129040033,
+                58.82560221344886,
+                61.250732421210444,
+                66.48376465097823
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 68.14235432861527,
+              "best_ns": 61.94195556474824,
+              "stdev_ns": 2.9692879704502384,
+              "samples_ns": [
+                70.2746378542877,
+                69.7397867834478,
+                61.94195556474824,
+                67.8120320683299,
+                68.14235432861527
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 68.64587695606093,
+          "speedup_vs_match": 79.37927880067842,
+          "extension_over_dict_ratio": 1.1025499982183184,
+          "code_bytes": {
+            "if_elif": 17928,
+            "match": 19974,
+            "dict_get": 20,
+            "extension": 74
+          }
+        }
+      ],
+      "inline": {
+        "normal": {
+          "median_ns": 59.758008332740545,
+          "best_ns": 55.430574999112046,
+          "stdev_ns": 17.797992368588933,
+          "samples_ns": [
+            59.758008332740545,
+            55.430574999112046,
+            58.24845833330983,
+            102.70981666546201,
+            60.20800000025399
+          ]
+        },
+        "extension": {
+          "median_ns": 46.13051666713848,
+          "best_ns": 43.181158334467305,
+          "stdev_ns": 8.114321665877732,
+          "samples_ns": [
+            46.13051666713848,
+            43.181158334467305,
+            47.966100000470156,
+            45.16067500048848,
+            65.52467500000603
+          ]
+        },
+        "speedup": 1.2954116417974078
+      },
+      "goto": {
+        "explicit_state": {
+          "median_ns": 4638.96950001678,
+          "best_ns": 4051.0333333259036,
+          "stdev_ns": 375.85924461586865,
+          "samples_ns": [
+            4732.260500001454,
+            4170.627833332219,
+            4051.0333333259036,
+            5073.195666682295,
+            4638.96950001678
+          ]
+        },
+        "extension": {
+          "median_ns": 1726.2486666519787,
+          "best_ns": 1649.3409999990643,
+          "stdev_ns": 115.81238090559677,
+          "samples_ns": [
+            1703.7163333194865,
+            1969.9179999861374,
+            1726.2486666519787,
+            1649.3409999990643,
+            1852.2074999888598
+          ]
+        },
+        "structured_reference": {
+          "median_ns": 2051.194000008157,
+          "best_ns": 1669.2003333294756,
+          "stdev_ns": 203.40403493554103,
+          "samples_ns": [
+            1677.238833318976,
+            1669.2003333294756,
+            2051.194000008157,
+            2126.2204999932997,
+            2079.045499992086
+          ]
+        },
+        "speedup_vs_explicit_state": 2.687312430493551,
+        "extension_over_structured_ratio": 0.841582349911863
+      }
+    },
+    {
+      "pid": 4028,
+      "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+      "platform": "Linux-6.18.35-x86_64-with-glibc2.41",
+      "routers": [
+        {
+          "key_kind": "int",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 8412.081990561795,
+              "best_ns": 7697.91693115233,
+              "stdev_ns": 3792.4084924025683,
+              "samples_ns": [
+                8412.081990561795,
+                7697.91693115233,
+                8298.815470380212,
+                9519.175109861297,
+                17848.3498738576
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 8137.745605471536,
+              "best_ns": 7871.120035807256,
+              "stdev_ns": 732.9341613005479,
+              "samples_ns": [
+                8326.482482913048,
+                7916.435119631471,
+                8137.745605471536,
+                9849.231526692925,
+                7871.120035807256
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 51.80784098483363,
+              "best_ns": 49.99167887061636,
+              "stdev_ns": 1.5103343464110806,
+              "samples_ns": [
+                51.80784098483363,
+                49.99167887061636,
+                54.39302571315826,
+                51.18184407774488,
+                52.98221842272207
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 57.02884928645199,
+              "best_ns": 56.284301760967104,
+              "stdev_ns": 2.418668328695629,
+              "samples_ns": [
+                56.71183267904241,
+                56.284301760967104,
+                58.819213865265084,
+                57.02884928645199,
+                62.8593139623268
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 147.5057290444085,
+          "speedup_vs_match": 142.6952447277377,
+          "extension_over_dict_ratio": 1.1007764114923602,
+          "code_bytes": {
+            "if_elif": 17420,
+            "match": 19466,
+            "dict_get": 20,
+            "extension": 74
+          }
+        },
+        {
+          "key_kind": "str",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 5011.357137045999,
+              "best_ns": 4711.805399575572,
+              "stdev_ns": 169.87583362335502,
+              "samples_ns": [
+                5091.153727214877,
+                4711.805399575572,
+                5011.357137045999,
+                5215.00996907472,
+                4915.267720539036
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 5180.20935058594,
+              "best_ns": 5035.258728030197,
+              "stdev_ns": 88.65032601921772,
+              "samples_ns": [
+                5255.605631508212,
+                5076.170756017814,
+                5244.680928551126,
+                5035.258728030197,
+                5180.20935058594
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 60.34737141946689,
+              "best_ns": 59.29349772282322,
+              "stdev_ns": 5.246035460923804,
+              "samples_ns": [
+                62.96036784055511,
+                59.29349772282322,
+                59.766743979820326,
+                73.31835937448203,
+                60.34737141946689
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 69.89597575261334,
+              "best_ns": 67.02056884466678,
+              "stdev_ns": 2.10237095280884,
+              "samples_ns": [
+                73.6006469705582,
+                69.89597575261334,
+                70.64916992168453,
+                67.02056884466678,
+                69.83605956948728
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 71.69736287512417,
+          "speedup_vs_match": 74.11312732682264,
+          "extension_over_dict_ratio": 1.1582273445975853,
+          "code_bytes": {
+            "if_elif": 17928,
+            "match": 19974,
+            "dict_get": 20,
+            "extension": 74
+          }
+        }
+      ],
+      "inline": {
+        "normal": {
+          "median_ns": 59.89717499990851,
+          "best_ns": 57.05232500001027,
+          "stdev_ns": 2.0420201494082075,
+          "samples_ns": [
+            63.136458332261704,
+            58.81498333337731,
+            57.05232500001027,
+            59.89717499990851,
+            60.955183333059416
+          ]
+        },
+        "extension": {
+          "median_ns": 45.091133332183134,
+          "best_ns": 42.737974998393234,
+          "stdev_ns": 1.5635511781429963,
+          "samples_ns": [
+            42.930925000443196,
+            45.091133332183134,
+            46.89925833266291,
+            45.26620000054512,
+            42.737974998393234
+          ]
+        },
+        "speedup": 1.3283581620947589
+      },
+      "goto": {
+        "explicit_state": {
+          "median_ns": 4185.474833320768,
+          "best_ns": 4054.9871666447266,
+          "stdev_ns": 133.83428563079644,
+          "samples_ns": [
+            4185.474833320768,
+            4395.592833361661,
+            4054.9871666447266,
+            4100.676833331818,
+            4346.961333340005
+          ]
+        },
+        "extension": {
+          "median_ns": 1652.443000011772,
+          "best_ns": 1608.301833319577,
+          "stdev_ns": 73.23535841328659,
+          "samples_ns": [
+            1801.783666640707,
+            1742.2036666706238,
+            1608.301833319577,
+            1630.3716666546582,
+            1652.443000011772
+          ]
+        },
+        "structured_reference": {
+          "median_ns": 1659.7003333345126,
+          "best_ns": 1617.0360000084354,
+          "stdev_ns": 87.27839654133786,
+          "samples_ns": [
+            1635.958999978963,
+            1659.7003333345126,
+            1617.0360000084354,
+            1665.8783333317238,
+            1858.455166636001
+          ]
+        },
+        "speedup_vs_explicit_state": 2.5329011852699006,
+        "extension_over_structured_ratio": 0.9956273230914162
+      }
+    },
+    {
+      "pid": 4039,
+      "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+      "platform": "Linux-6.18.35-x86_64-with-glibc2.41",
+      "routers": [
+        {
+          "key_kind": "int",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 7574.333760580291,
+              "best_ns": 7390.712178548253,
+              "stdev_ns": 248.76172600593935,
+              "samples_ns": [
+                7390.712178548253,
+                7574.333760580291,
+                7590.220133464147,
+                7539.794413248997,
+                8120.085611980817
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 8237.44917805939,
+              "best_ns": 7895.917867026259,
+              "stdev_ns": 420.43117393855766,
+              "samples_ns": [
+                8237.44917805939,
+                8705.6233520529,
+                9041.05836995369,
+                8085.084187823647,
+                7895.917867026259
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 49.638854984768166,
+              "best_ns": 48.089274085986546,
+              "stdev_ns": 1.2757668059067726,
+              "samples_ns": [
+                50.89754231505742,
+                49.638854984768166,
+                48.74353027687721,
+                51.493632001927324,
+                48.089274085986546
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 55.253641763804616,
+              "best_ns": 54.83201090394906,
+              "stdev_ns": 1.4409327467040949,
+              "samples_ns": [
+                55.09177652962549,
+                58.6981811536343,
+                54.83201090394906,
+                55.253641763804616,
+                55.2990112312468
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 137.08297804077165,
+          "speedup_vs_match": 149.0842759880409,
+          "extension_over_dict_ratio": 1.1131127376076535,
+          "code_bytes": {
+            "if_elif": 17420,
+            "match": 19466,
+            "dict_get": 20,
+            "extension": 74
+          }
+        },
+        {
+          "key_kind": "str",
+          "route_count": 1024,
+          "backend": "portable-direct-value-v18",
+          "case_count": 1024,
+          "traffic": "uniform successful hits over every route in deterministic scrambled order; misses correctness-only",
+          "timing": {
+            "if_elif": {
+              "median_ns": 4906.023417156069,
+              "best_ns": 4673.192667642435,
+              "stdev_ns": 217.1953587275788,
+              "samples_ns": [
+                4787.152770996395,
+                5315.446126299047,
+                4906.023417156069,
+                4950.758728028415,
+                4673.192667642435
+              ],
+              "sample_dispatches": 49152
+            },
+            "match": {
+              "median_ns": 5096.961669924978,
+              "best_ns": 4974.047241211125,
+              "stdev_ns": 1010.6386567824642,
+              "samples_ns": [
+                4974.047241211125,
+                5049.433064776195,
+                7144.7848103839415,
+                5096.961669924978,
+                7056.753336588209
+              ],
+              "sample_dispatches": 49152
+            },
+            "dict_get": {
+              "median_ns": 61.98767089904411,
+              "best_ns": 57.77551269348091,
+              "stdev_ns": 55.40447784612053,
+              "samples_ns": [
+                57.77551269348091,
+                200.05086263004864,
+                59.60064697330125,
+                67.83302815745647,
+                61.98767089904411
+              ],
+              "sample_dispatches": 49152
+            },
+            "extension": {
+              "median_ns": 68.95955403466806,
+              "best_ns": 64.78969319841562,
+              "stdev_ns": 4.84153861594692,
+              "samples_ns": [
+                68.95955403466806,
+                70.46105957031479,
+                64.78969319841562,
+                79.07822672607405,
+                67.45882161207639
+              ],
+              "sample_dispatches": 49152
+            }
+          },
+          "speedup_vs_if_elif": 71.14349107724307,
+          "speedup_vs_match": 73.91233515464124,
+          "extension_over_dict_ratio": 1.1124720937971466,
+          "code_bytes": {
+            "if_elif": 17928,
+            "match": 19974,
+            "dict_get": 20,
+            "extension": 74
+          }
+        }
+      ],
+      "inline": {
+        "normal": {
+          "median_ns": 64.1463916660238,
+          "best_ns": 55.634016666772375,
+          "stdev_ns": 5.191680540223236,
+          "samples_ns": [
+            71.40617500075071,
+            64.1463916660238,
+            63.633108334215656,
+            67.26140833279715,
+            55.634016666772375
+          ]
+        },
+        "extension": {
+          "median_ns": 46.541650001093636,
+          "best_ns": 42.22694166742258,
+          "stdev_ns": 2.052796266591455,
+          "samples_ns": [
+            46.541650001093636,
+            45.319308333091605,
+            47.855158334186854,
+            42.22694166742258,
+            47.63439999919683
+          ]
+        },
+        "speedup": 1.3782577898402075
+      },
+      "goto": {
+        "explicit_state": {
+          "median_ns": 4332.989500009414,
+          "best_ns": 4124.845833340866,
+          "stdev_ns": 787.3435580647871,
+          "samples_ns": [
+            6253.841666686336,
+            4556.4350000025415,
+            4332.989500009414,
+            4124.845833340866,
+            4253.781000026416
+          ]
+        },
+        "extension": {
+          "median_ns": 1622.2521666880614,
+          "best_ns": 1560.2376666947748,
+          "stdev_ns": 74.86089862473798,
+          "samples_ns": [
+            1784.8351666695332,
+            1653.031500003029,
+            1560.2376666947748,
+            1622.2521666880614,
+            1617.8829999944357
+          ]
+        },
+        "structured_reference": {
+          "median_ns": 1771.9985000136755,
+          "best_ns": 1564.497000003939,
+          "stdev_ns": 167.9303827253399,
+          "samples_ns": [
+            1564.497000003939,
+            1771.9985000136755,
+            1769.7113333573118,
+            2087.269166660614,
+            1839.096500020787
+          ]
+        },
+        "speedup_vs_explicit_state": 2.670971621419072,
+        "extension_over_structured_ratio": 0.9154929683493195
+      }
+    }
+  ]
+}

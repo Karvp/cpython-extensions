@@ -1,10 +1,10 @@
 # Benchmarks
 
-Current benchmark evidence release: **1.2.0**.
+Current benchmark evidence release: **1.3.0**.
 
 This directory contains reproducible performance drivers and versioned result artifacts used to support public performance claims. Correctness, differential, verifier, and stress harnesses remain under `tests/`; benchmark results are evidence, not correctness gates.
 
-Internal script/result suffixes such as `v110`, `v121`, and `v122` are **engineering evidence identifiers**, not package versions. They remain stable so historical evidence can be reproduced without renaming artifacts after a release decision.
+Internal script/result suffixes such as `v110`, `v121`, `v122`, and `v130` are **engineering evidence identifiers**, not package versions. They remain stable so historical evidence can be reproduced without renaming artifacts after a release decision.
 
 ## Layout
 
@@ -26,11 +26,89 @@ Every performance claim should satisfy the following rules:
 7. preserve raw machine-readable results alongside summaries;
 8. distinguish dispatch-core cost from whole-workload cost;
 9. do not generalize a direct-value/table result to heterogeneous live dispatch, or vice versa;
-10. do not keep a source optimization solely because it improves one microbenchmark while regressing the broader certified matrix.
+10. do not keep a source optimization solely because it improves one microbenchmark while regressing the broader certified matrix;
+11. present normal-Python-vs-extension evidence before mode/backend or version-to-version speedups in user-facing summaries.
 
-## 1.2.0 extensive live workload matrix
+## Benchmark hierarchy
 
-The primary new evidence is:
+Read the evidence in this order:
+
+1. **Normal Python vs extension support** — the adoption question: does enabling an extension improve the representative workload?
+2. **Extension modes/backends** — once the extension helps, which supported plan is appropriate for that workload?
+3. **Release-to-release implementation improvements** — construction, profiling, and import-cost changes between package versions.
+
+Mode-vs-mode numbers must not be presented as if they were normal-Python-vs-extension speedups.
+
+## Primary benchmark: normal Python vs extension support (V130)
+
+Current 1.3.0 primary evidence:
+
+- `scripts/benchmark_primary_v130.py`
+- `results/BENCHMARK_PRIMARY_V130.json`
+- `results/BENCHMARK_PRIMARY_V130.md`
+
+The primary driver is designed around **intended workloads rather than tiny crossover cases**. Its headline is a 1,024-way source-level router where table-backed lowering should matter. It exhaustively validates all routes and a miss before timing, uses deterministic uniform successful-hit traffic, retains a bound `dict.get` fairness control, and aggregates repeated measurements across **three fresh CPython 3.13.5 processes**.
+
+| 1,024-way router | `if/elif` | `match` | `dict.get` control | Extension | vs `if/elif` | vs `match` |
+|---|---:|---:|---:|---:|---:|---:|
+| Integer keys | 7624.5 ns | 8137.7 ns | **51.8 ns** | 57.0 ns | **133.7×** | **142.7×** |
+| String keys | 4906.0 ns | 5180.2 ns | **61.8 ns** | 69.0 ns | **71.1×** | **75.1×** |
+
+The large speedups are intentionally described as gains over **linear source-level dispatch**. The dictionary control shows the architectural destination: the extension is within roughly 10–12% of a hand-written bound dictionary lookup on the recorded host while preserving switch/case source structure, verification, and transformation reporting.
+
+Executable bytecode remains bounded for this direct-value plan:
+
+| 1,024-way keys | `if/elif` | `match` | `dict.get` wrapper | Extension |
+|---|---:|---:|---:|---:|
+| Integer | 17,420 B | 19,466 B | 20 B | **74 B** |
+| String | 17,928 B | 19,974 B | 20 B | **74 B** |
+
+Those are `co_code` sizes, not total memory: the extension and dictionary keep route data in separate objects.
+
+The same primary suite also reruns other extension families on intended workloads:
+
+| Scenario | Normal Python | With extension | Speedup | Control |
+|---|---:|---:|---:|---:|
+| Frozen helper / inline | 59.9 ns | **46.1 ns** | **1.33×** | — |
+| Explicit three-state FSM / goto | 4333.0 ns | **1652.4 ns** | **2.67×** | structured loop 1772.0 ns |
+
+Goto uses the explicit/generated state machine it is intended to simplify and accelerate; the naturally structured reference remains visible so the benchmark does not imply goto should replace clean structured control flow.
+
+Reproduce the committed intensity:
+
+```bash
+python benchmarks/scripts/benchmark_primary_v130.py \
+  --processes 3 --route-size 1024 \
+  --target-dispatches 50000 --repeat 5 --warmup-batches 20 \
+  --call-number 120000 --call-warmup 500 \
+  --json benchmarks/results/BENCHMARK_PRIMARY_V130.json \
+  --markdown benchmarks/results/BENCHMARK_PRIMARY_V130.md
+```
+
+## Normal-Python scaling control: portable switch vs native dispatch
+
+`benchmark_switch_scaling_v110.py` answers a different question: how portable direct-value routing scales relative to linear native Python dispatch forms.
+
+It generates equivalent routers implemented as:
+
+- `if/elif`;
+- `match`;
+- a minimal bound `dict.get`;
+- `@enable_switch(mode="portable")`.
+
+The default matrix covers **2 through 1,024 integer and string routes**. The result demonstrates bounded executable dispatch shape for table-friendly portable plans while `if/elif`/`match` code grows with route count. Keep this evidence separate from live heterogeneous routing.
+
+Reproduce:
+
+```bash
+python benchmarks/scripts/benchmark_switch_scaling_v110.py \
+  --target-dispatches 100000 --repeat 7 --warmup-batches 50 \
+  --json benchmarks/results/BENCHMARK_SWITCH_SCALING_V110.json
+```
+
+## Mode/backend comparison: 1.2.0 extensive live workload matrix
+
+The retained mode/backend evidence is:
 
 - `scripts/benchmark_live_workloads_v122.py`
 - `scripts/benchmark_live_server_modes_v122.py`
@@ -83,7 +161,7 @@ thread_local native       246.2 ns/request
 
 This is why ordinary HTTP/RPC routing should normally remain portable even when the server itself is busy.
 
-## Real live-vs-portable corrective benchmark (`v121` evidence)
+## Mode/backend methodology control: real live vs portable (`v121` evidence)
 
 `benchmark_switch_live_dispatch_v121.py` was added after an earlier benchmark-design incident. The old comparison performed one Python call per switch and emphasized direct-value cases, which strongly favored portable table lookup and did not exercise live mode's intended repeated in-frame architecture.
 
@@ -101,26 +179,19 @@ It also exposed a real compiler bug: large/multi-site functions can require `EXT
 
 The incident and resolution are retained under `results/SWITCH_LIVE_BENCHMARK_INCIDENT_RESOLUTION_V121.md` and `results/BENCHMARK_SWITCH_LIVE_DISPATCH_V121.json`.
 
-## Historical 1.1.0 portable scaling suite
+## Release-to-release improvement: 1.3.0 transformation/profiling evidence
 
-`benchmark_switch_scaling_v110.py` answers a different question: how portable direct-value routing scales relative to linear native Python dispatch forms.
+Current 1.3.0 optimization evidence:
 
-It generates equivalent routers implemented as:
+- `scripts/benchmark_optimization_v130.py`
+- `results/BENCHMARK_OPTIMIZATION_V130.json`
+- `results/BENCHMARK_OPTIMIZATION_V130.md`
 
-- `if/elif`;
-- `match`;
-- a minimal bound `dict.get`;
-- `@enable_switch(mode="portable")`.
+The V130 pass deliberately separates **construction/profiling overhead** from **steady-state transformed execution**. It compares the live 1.2.0 source baseline with the 1.3.0 candidate in fresh processes and records medians for goto, switch-auto, inline, partial, specialize, hotpath construction, monomorphic hotpath warm-up, and representative steady-state calls.
 
-The default matrix covers **2 through 1,024 integer and string routes**. The result demonstrates bounded executable dispatch shape for table-friendly portable plans while `if/elif`/`match` code grows with route count. Keep this evidence separate from live heterogeneous routing.
+On the certified CPython 3.13.5 host, construction improved by approximately 1.15× goto, 1.13× switch-auto, 1.24× inline, 1.07× partial, and 1.18× explicit specialize. Hotpath wrapper construction is effectively unchanged, while monomorphic pre-promotion profiling improved from about 1216.7 ns/call to 628.3 ns/call (1.94×).
 
-Reproduce:
-
-```bash
-python benchmarks/scripts/benchmark_switch_scaling_v110.py \
-  --target-dispatches 100000 --repeat 7 --warmup-batches 50 \
-  --json benchmarks/results/BENCHMARK_SWITCH_SCALING_V110.json
-```
+The benchmark also records fresh root-import cost (11.73 ms → 13.14 ms in this sample) because 1.3.0 intentionally performs bounded automatic runtime qualification. Representative steady-state `co_code` fingerprints are byte-for-byte identical between 1.2.0 and 1.3.0 for the measured transformed paths; therefore small short-run steady timing movements are treated as measurement noise rather than advertised as generated-code wins.
 
 ## Inline and goto intended-workload benchmark
 

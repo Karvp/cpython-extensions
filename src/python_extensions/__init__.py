@@ -34,6 +34,7 @@ from .compose import optimize_extensions
 from ._core import TransformationReport, explain as explain_extensions, verify_code
 
 from ._version import __version__
+from ._runtime import runtime_diagnostics, run_import_self_tests, qualify_lazy_feature
 
 _SPECIALIZATION_EXPORTS = frozenset({
     "PartialStats",
@@ -63,6 +64,7 @@ _INLINE_EXPORTS = frozenset({
 
 def __getattr__(name: str) -> Any:
     if name in _SPECIALIZATION_EXPORTS:
+        qualify_lazy_feature("specialization")
         try:
             module = import_module("._specialize", __name__)
         except ModuleNotFoundError as exc:
@@ -77,6 +79,7 @@ def __getattr__(name: str) -> Any:
         return value
     if name not in _INLINE_EXPORTS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    qualify_lazy_feature("inline")
     try:
         module = import_module(".inline", __name__)
     except ModuleNotFoundError as exc:
@@ -112,4 +115,8 @@ __all__ = [
     "enable_goto", "GotoError", "GotoSyntaxError", "GotoControlFlowError",
     "MissingLabelError", "DuplicateLabelError", "UnsupportedGotoRuntimeError",
     "optimize_extensions", "explain_extensions", "verify_code", "TransformationReport",
+    "runtime_diagnostics",
 ]
+
+# Qualify the supported CPython runtime before application decorators execute.
+run_import_self_tests()
