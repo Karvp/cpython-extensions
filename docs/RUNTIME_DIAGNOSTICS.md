@@ -1,25 +1,24 @@
 # Runtime qualification and diagnostics
 
-Version **1.3.0** introduces bounded automatic environment/runtime qualification for `cpython-extensions`. The package depends intentionally on CPython 3.13 implementation details, so unsupported interpreter changes should be detected before decorators start rewriting application functions.
+`cpython-extensions` depends intentionally on CPython 3.13 implementation details. Runtime qualification detects unsupported structural changes before the package accepts transformations.
 
-## Import-time contract
+## Import-time checks
 
-`import python_extensions` runs one cached core qualification suite. The suite executes only package-owned synthetic code and checks:
+`import python_extensions` runs one bounded, cached core suite using package-owned synthetic code. It checks:
 
-- CPython implementation and the `3.13.x` minor-version boundary;
-- two-byte instruction alignment / even wordcode length;
-- required CPython opcodes;
-- `CodeType.replace` stability for an unchanged code object;
-- CPython exception-table decoding;
-- the shared CFG/stack verifier on package-owned code;
-- real portable-switch compilation and execution;
-- goto runtime opcode prerequisites.
+- CPython implementation and the supported 3.13 line;
+- wordcode alignment and required opcodes;
+- `CodeType.replace` stability;
+- exception-table decoding;
+- the shared CFG/stack verifier;
+- portable switch compilation/execution;
+- goto runtime prerequisites.
 
-If a core check fails, import raises `RuntimeQualificationError`. A failed qualification is cached as detached `(exception type, message)` metadata rather than retaining the original traceback and its frames. Later attempts fail consistently.
+Core failure raises `RuntimeQualificationError`. Failure state retains detached exception type/message information rather than traceback frames.
 
-## Lazy and exhaustive checks
+## Lazy and full checks
 
-Root import deliberately does not force every subsystem into memory. The project historically allows switch/goto usage from a source checkout before the `bytecode` dependency is installed, and live-switch layout checks can touch mutation-sensitive CPython internals. Those checks remain deferred.
+Some checks remain deferred because they load optional dependencies or touch mutation-sensitive live internals.
 
 ```python
 from python_extensions import runtime_diagnostics
@@ -28,20 +27,19 @@ core = runtime_diagnostics()
 full = runtime_diagnostics(full=True)
 ```
 
-`full=True` additionally:
+`full=True` additionally qualifies:
 
-- reruns package-owned portable switch execution as part of switch qualification;
-- validates live adaptive-buffer layout when the build is GIL-enabled;
-- validates the optional native `_livegate` dispatcher when present;
-- validates `bytecode>=0.17,<0.18`;
-- imports and qualifies inline bytecode decoding;
-- imports and qualifies specialization via a package-owned partial-evaluation probe.
+- live adaptive-buffer layout when supported;
+- optional native `_livegate` behavior when present;
+- `bytecode>=0.17,<0.18`;
+- inline bytecode decoding;
+- specialization through package-owned synthetic partial evaluation.
 
-On free-threaded CPython, live layout/native status is reported as `unsupported-free-threaded`; the probe does not import the unsupported native live extension to change GIL behavior.
+Free-threaded CPython reports live support as unsupported rather than importing the native accelerator.
 
-## Diagnostics schema
+## Result shape
 
-The returned object is an ordinary detached dictionary. Current fields include:
+The function returns a detached dictionary. Typical fields include:
 
 ```text
 implementation
@@ -60,29 +58,23 @@ inline
 specialization
 ```
 
-Feature status values are descriptive strings such as `pass`, `deferred`, `unavailable`, or `unsupported-free-threaded`. Native load/self-test failure may be reported as `unavailable:<ExceptionType>`. Do not parse these strings as a stable numeric protocol; use them for operator diagnostics and bug reports.
-
-Mutating the returned dictionary never changes cached qualification state.
+Status values are descriptive diagnostics, not a versioned numeric protocol. Do not write application logic that depends on the exact wording of a status string.
 
 ## Caching and retention
 
-Qualification is protected by a process-local reentrant lock. The core suite runs once per process. Lazy feature qualification also runs once after it transitions away from `deferred`.
+Core and lazy qualification are synchronized and run at most once after reaching a terminal state. Returned dictionaries can be mutated by the caller without changing cached state.
 
-The shared bytecode verifier separately keeps a bounded 256-entry identity/weakref cache. It intentionally avoids hashing `CodeType` because code constants can contain unhashable objects. Weak references prevent the cache from retaining transformed code objects.
-
-These are optimization/safety caches, not persistent compatibility databases. They are rebuilt in each process.
+The bytecode verifier has a separate bounded identity/weak-reference cache so verification reuse cannot retain transformed code indefinitely.
 
 ## Application-code boundary
 
-Runtime qualification must never call user/application functions merely to decide whether the interpreter is supported. Self-tests construct their own synthetic functions or inspect code/layout metadata. First-use specialization/inlining may of course inspect the function the user explicitly asked to transform; that is normal decorator behavior, not import qualification.
+Import qualification never invokes application functions to decide whether the interpreter is supported. First-use decorators may inspect the function explicitly supplied for transformation; that is normal transformation behavior, not runtime probing.
 
-A change that introduces arbitrary application calls, unbounded retained state, network/file-system probing unrelated to package code, or machine-specific timing thresholds into qualification violates the 1.3.0 contract.
+Network probes, unrelated filesystem probes, arbitrary application calls, unbounded retained state, or machine-specific timing thresholds do not belong in runtime qualification.
 
 ## Operational use
 
-For ordinary applications, no explicit call is required: core qualification happens at import.
-
-For deployment-image validation, CI, bug reports, and release certification, run:
+Ordinary applications need no explicit diagnostic call. For CI/deployment certification or a bug report:
 
 ```bash
 python - <<'PY'
@@ -92,12 +84,8 @@ pprint(runtime_diagnostics(full=True))
 PY
 ```
 
-Record the output together with `python --version`, platform/architecture, package version, and whether the package came from the manylinux wheel or an sdist build.
+Record the result with the exact Python version, OS/architecture, package version, and installation form (wheel or source build).
 
-## Relationship to transformation verification
+## Relationship to generated-code verification
 
-Runtime qualification answers **“is this interpreter/build within the assumptions we know how to use?”**
-
-`verify_code()` and feature-specific proofs answer **“is this particular generated function structurally valid?”**
-
-Both are required. A successful environment probe never bypasses per-transformation verification, and a verified code object does not expand the documented interpreter support boundary.
+Runtime qualification asks whether the interpreter/build fits the package's implementation assumptions. `verify_code()` asks whether a particular generated code object is structurally valid. Both checks matter; neither substitutes for the other.

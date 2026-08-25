@@ -1,143 +1,94 @@
 # Architecture
 
-Current documented release: **1.3.2**.
+Current documented release: **1.3.3**.
 
-Version 1.3.0 keeps the fail-closed transformation model, adds bounded automatic runtime qualification, removes duplicated transformation-analysis work, improves adaptive specialization warm-up, and makes explicit `switch(mode="auto", live_threshold=...)` selection plan-aware. Benchmark harnesses observe the architecture; they do not define semantics.
-
-## Overview
-
-`cpython-extensions` rewrites CPython 3.13 functions/code objects and, for one explicitly selected switch backend, can mutate a verified jump gate in the live adaptive bytecode buffer. Most of the package is Python; `python_extensions._livegate` is an optional CPython C accelerator used only by explicit live-switch modes.
-
-The distribution is `cpython-extensions`; the primary import package is `python_extensions`. Compatibility modules `pyswitch`, `inline_function`, `pygoto`, and `pyspecialize` are provided for direct feature imports.
-
-The central rule is **fail closed**: a transformation that cannot prove its structural assumptions must preserve the ordinary/generic path or reject decoration with a specific error. It must not emit speculative bytecode and hope verification succeeds later.
+`cpython-extensions` transforms ordinary Python functions while preserving a conservative, fail-closed boundary around CPython 3.13 implementation details. Benchmarks observe the implementation; they do not define semantics.
 
 ## Source layout
 
 ```text
 src/python_extensions/
-  switch.py        switch syntax recognition, portable/live planning and lowering
-  _livegate.c      optional fused CPython 3.13 live-route lookup + gate write
-  _specialize.py   partial evaluation, guarded specialization, adaptive hotpaths
-  _runtime.py      bounded import/first-use environment and feature qualification
-  inline.py        registration, call-site analysis, inlining and optimization
-  goto.py          label/goto recognition, strict CFG/exception validation
+  __init__.py      public API and lazy feature loading
+  switch.py        switch syntax recognition, planning, portable/live lowering
+  _livegate.c      optional native live lookup + gate write
+  _specialize.py   partial evaluation, specialization, adaptive hot paths
+  _runtime.py      runtime qualification and diagnostics
+  inline.py        inline registry, call-site analysis, lowering, optimization
+  goto.py          label/goto lowering and control-flow validation
   compose.py       canonical multi-extension composition
-  _version.py      sole package-version source
-  _core/
-    cfg.py          control-flow graph utilities
-    dataflow.py     shared data-flow analysis
-    model.py        transformation data model
-    report.py       transformation reporting
-    verify.py       generated-code verification + bounded weak result cache
+  _core/           CFG, data-flow, verification, and reports
 ```
 
 ## Transformation pipeline
 
-A transformed function generally moves through these stages:
-
-1. **Recognize** supported source/bytecode marker shapes.
-2. **Plan** semantics before mutating code.
-3. **Select** a backend or strategy from explicit options plus proof-based safety/profitability checks.
-4. **Lower** to CPython 3.13 bytecode while preserving stack, exception-table, source-location, and code-object invariants.
-5. **Verify** the generated code object; reject or fall back when verification fails.
-6. **Report** the selected backend, decisions, and verifier state.
-
-Composition uses the fixed order:
+The canonical order is:
 
 ```text
-switch -> partial -> inline -> goto -> specialize/hotpath
+switch -> partial -> inline -> goto -> specialize/hotpath -> verify
 ```
 
-The order is part of the public architecture. Switch may recompile source and therefore runs first. Partial evaluation should expose constants before inlining. Goto resolves pseudo labels after static code growth. Guarded specialization/hotpath wraps or modifies the final verified function. `specialize` and `hotpath` are alternative final layers.
+Switch runs first because it may rebuild source. Partial evaluation can expose constants before inlining. Goto resolves pseudo-labels after static code growth. `specialize` and `hotpath` are alternative final dispatch layers. Every accepted transformation is verified before return.
 
-## Runtime qualification and bounded analysis state
+## Runtime qualification
 
-`python_extensions._runtime` runs a small package-owned qualification suite during root import. It verifies the supported CPython 3.13 wordcode/alignment contract, required opcodes, `CodeType.replace`, exception-table decoding, the shared CFG/stack verifier, portable switch execution, and goto prerequisites before application decorators begin transforming user functions. The probes do not call application code.
+Root import runs a bounded package-owned qualification of the CPython 3.13 assumptions required by the core path: wordcode alignment, required opcodes, `CodeType.replace`, exception-table decoding, the shared verifier, portable switch execution, and goto prerequisites.
 
-Historically lazy bytecode-dependent systems remain lazy. Inline/specialization dependency probes and mutation-sensitive live-layout/native checks run on first use or through `runtime_diagnostics(full=True)`. Results and failures are cached per process under a lock. Cached failure state stores only detached type/message metadata rather than traceback-bearing exception objects.
+Mutation-sensitive or dependency-specific checks remain lazy. `runtime_diagnostics(full=True)` can additionally qualify live layout/native support and the inline/specialization subsystems.
 
-The shared verifier also uses a bounded identity/weakref cache. It avoids `CodeType.__hash__` because code constants may contain unhashable objects, and weak references ensure cached verification cannot keep transformed code alive. Transformation reporting reuses the verifier result instead of rebuilding the same CFG.
+Qualification state is process-local and synchronized. Failure caches retain detached type/message information rather than traceback-bearing exception objects.
 
-See [`RUNTIME_DIAGNOSTICS.md`](RUNTIME_DIAGNOSTICS.md).
+## Shared verification state
 
-## Switch architecture and invariants
+The verifier uses a bounded identity/weak-reference cache. It avoids `CodeType.__hash__` because code constants can contain unhashable values, and weak references prevent cached verification from keeping transformed code alive.
+
+Transformation reports reuse verified CFG/stack information where possible rather than rebuilding the same analysis.
+
+## Switch
 
 ### Portable compiler
 
-Production `mode="auto"` defaults to the portable compiler. It evaluates the switch subject once and preserves dictionary-style hash/equality semantics in `case_key_mode="python"`.
+Portable mode is the normal architecture. It preserves Python mapping hash/equality semantics and chooses only lowerings whose observable behavior can be justified for the source shape. Plans include compact direct/template routes and balanced/general control-flow routes.
 
-When a route shape is provably suitable, the portable compiler can select bounded-shape table-backed lowering such as direct-value, expression-template, or statement-template plans. Route data may grow with case count while the executable hot dispatch path remains compact. Fully general heterogeneous bodies use dictionary routing followed by an inline balanced route-selection tree.
-
-Typed mode includes exact runtime type in route identity. Optimized per-type partitions are selected only when metaclass/hash/equality assumptions are proven; custom-metaclass plans retain the conservative representation.
-
-Portable plan strength is part of 1.3.0 auto-selection policy. When an explicit `live_threshold` is supplied, compact direct-value/expression-template/statement-template plans veto live selection even above the numerical threshold. The already-analyzed portable plan is reused when portable wins, avoiding a second planning pass.
+`case_key_mode="typed"` adds exact runtime type to route identity when Python's normal mapping aliases (for example `1`, `1.0`, and `True`) are not desired.
 
 ### Live compiler
 
-Live/self-modifying backends remain explicit opt-ins. They keep case bodies inline and select a destination by writing a verified `JUMP_FORWARD` gate in the live CPython 3.13 adaptive bytecode buffer.
+Live modes keep heterogeneous route bodies in-frame and update a verified jump gate at runtime. They are CPython-3.13-specific and have explicit re-entry/concurrency contracts.
 
-The compiler handles `EXTENDED_ARG` prefixes when locating marker operands and binds the live gate at the first prefix code unit. This is required for large functions whose constants or local indexes exceed 255.
-
-Live modes have different isolation contracts (`isolated`, `per_call`, `thread_local`, `fast`). See [`LIVE_SWITCH.md`](LIVE_SWITCH.md).
+`mode="auto"` does not silently become live. An explicit `live_threshold=` opt-in is plan-aware: strong portable direct/expression/statement-template plans can veto live selection even above the route threshold.
 
 ### Native live dispatcher
 
-`_livegate.c` fuses routing and gate mutation into one bound C call. It keeps a conservative dictionary path and can add proven fast structures for dense/sparse exact integers and safe exact-builtin typed partitions. No fast structure may bypass observable Python hash/equality/metaclass behavior.
+The optional `_livegate` extension fuses route lookup and gate update. `live_engine="auto"` uses it only after runtime self-tests succeed; otherwise the live path can fall back to ctypes. Free-threaded CPython does not use live dispatch.
 
-The native module is optional at installation time. `live_engine="auto"` falls back to the ctypes engine if it is unavailable or fails runtime self-test; `live_engine="native"` fails explicitly instead.
+## Specialization and partial evaluation
 
-## Specialization architecture and invariants
+`partial()` removes explicitly bound parameters from the effective signature and performs conservative simplification.
 
-`_specialize.py` contains one conservative bytecode partial evaluator used by three APIs:
+`specialize()` maintains guarded variants with a generic fallback. `hotpath()` adds bounded runtime shape discovery before promotion. Guards avoid arbitrary user equality where it could change observable behavior, and adaptive profiling has finite shape/call budgets.
 
-- `partial()` freezes selected parameters and removes them from the effective signature;
-- `specialize()` creates guarded exact-type/constant variants plus generic fallback;
-- `hotpath()` profiles a bounded set of runtime shapes for a bounded budget and promotes profitable variants.
+Eligible ordinary monomorphic hot paths can use `sys.monitoring` during warm-up and later move to a verified in-frame dispatcher; unsupported shapes remain on wrapper/generic paths.
 
-The evaluator folds only operations whose semantics are proven. Shadowed builtins, custom metaclass behavior, arbitrary user equality, and unsupported object constants prevent unsafe folding rather than being assumed ordinary.
+## Inline
 
-Adaptive float/complex constant guards use canonical bit-oriented identities where necessary so `+0.0`, `-0.0`, NaN, and complex components do not rely on inappropriate Python equality shortcuts.
+Inlining is registry-driven. The transformer identifies registered direct-call shapes, proves binding/argument semantics, clones eligible bytecode, and then runs conservative local/CFG/data-flow optimizations.
 
-On eligible one-variant ordinary functions, hotpath can use CPython 3.13 `sys.monitoring` for bounded warm-up and later install an in-frame dispatcher. Wrapper dispatch remains the fallback for polymorphism, coroutines, metrics, tool-slot conflicts, or unsupported guard shapes.
+`binding="frozen"` is snapshot semantics. `binding="guarded"` validates the relevant callable state and deoptimizes to an ordinary call when the target no longer matches.
 
-See [`SPECIALIZATION.md`](SPECIALIZATION.md).
+Large repeated helpers can use shared appended regions to reduce code duplication. Expansion, growth, and final code-size limits bound pathological generated input.
 
-## Inline architecture and invariants
+## Goto
 
-Inlining is registration-based: only eligible exact call targets are cloned. Registries are transactional and use weak identity tracking so failed decoration or garbage collection cannot leave stale eligibility behind.
+`enable_goto()` recognizes `label .name` and `goto .name` pseudo-statements. Strict mode verifies synthetic edges against the final CFG and CPython exception-region signatures. Missing labels, duplicate labels, invalid stack edges, and unsafe protected-region transitions fail explicitly.
 
-Two binding policies are exposed:
-
-- `frozen` — clone against the target state observed during transformation; maximizes optimization opportunities and intentionally uses snapshot semantics.
-- `guarded` — validate supported target/code/default/descriptor state at runtime and deopt to the exact ordinary callable when cloned assumptions are stale.
-
-`policy="speed"` accounts for transformation/guard costs and may intentionally leave a call ordinary. Shared regions reduce code duplication when multiple eligible call sites can safely branch to one appended inlined body.
-
-## Goto architecture and invariants
-
-Strict goto validates synthetic jump targets against the final CFG, preserves required code/offset relationships, and checks CPython exception-handler stack semantics before accepting a transformation.
-
-`mode="unsafe"` relaxes safety checks for controlled low-level experiments and is not the production recommendation.
-
-The source-level `goto .name` / `label .name` concept is inspired in part by [Entrian's “goto for Python”](https://entrian.com/goto/). `cpython-extensions` does not reuse that implementation; it performs its own CPython 3.13 lowering and verification.
-
-## Verification
-
-`python_extensions.verify_code()` checks generated code structure, stack behavior, and CFG properties. Each subsystem layers feature-specific proofs on top of the shared verifier.
-
-A verifier failure is a transformation failure, not a warning to suppress.
-
-Live mode adds runtime layout/write self-tests because static bytecode verification cannot prove a raw memory-layout assumption.
+Unsafe mode is an explicit escape hatch and is not the default contract.
 
 ## Concurrency and lifecycle
 
-Portable transformed paths avoid global hot-path locks. Registration, decoration, and unregister operations serialize mutation of shared inline/specialization registry state where required.
+Portable transformed functions have ordinary Python call concurrency subject to their own application logic. Registry/qualification mutation is synchronized separately from runtime hot paths.
 
-Live switch concurrency is backend-mode-specific. Shared `fast` mutates one code object and is only valid under a single-active-call contract. Safer modes use thread/depth/per-call clones. Native dispatcher clone construction copies immutable acceleration structures without rehashing user objects.
-
-Hotpath profiling state is bounded by both shape count and total profile budget. The common monomorphic warm-up keeps the current shape/count in scalar dispatcher state and flushes it into the bounded table only when traffic changes shape, reducing per-call profiling work without changing promotion semantics. Profiling terminates; megamorphic traffic cannot grow state without bound.
+Live switch modes have stronger restrictions because they modify a dispatch gate. Use the documented mode that matches the required re-entry/concurrency model rather than treating `fast` as a generic performance setting.
 
 ## Compatibility boundary
 
-The package deliberately depends on CPython 3.13 opcode, call, code-object, exception-table, and (for live mode) adaptive-buffer behavior. Widening `requires-python` is a compatibility port requiring full parser/lowering/verifier/native/stress recertification, not a metadata-only edit. See [`COMPATIBILITY.md`](COMPATIBILITY.md).
+This project intentionally depends on CPython 3.13 bytecode and exception-table behavior. A source-level API does not make the implementation interpreter-portable. Support is defined by [Compatibility](COMPATIBILITY.md) and runtime qualification, not by successful import on an untested interpreter.

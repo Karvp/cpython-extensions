@@ -1,166 +1,102 @@
 # Specialization and partial evaluation
 
-Version 1.3.0 retains the three specialization APIs introduced in 1.2.0 and optimizes their construction/profiling paths:
+The public specialization surface consists of `partial()`, `specialize()`, and `hotpath()`. All three preserve a generic or explicit fallback rather than weakening Python semantics to force an optimization.
 
-- `partial()` — explicit compile-time-style freezing of selected arguments;
-- `specialize()` — guarded constant/exact-type variants with generic fallback;
-- `hotpath()` — bounded adaptive discovery and promotion of profitable argument shapes.
-
-They share the same bytecode partial-evaluation machinery but expose different contracts.
-
-## 1. `partial()`
+## `partial()`
 
 ```python
 from python_extensions import partial
 
-fast = partial(parse, mode="fast")
+fast_parse = partial(parse, mode="fast")
 ```
 
-Decorator form is also supported for keyword bindings:
+Unlike `functools.partial`, this creates a transformed Python function. Bound parameters are removed from the effective signature, restored as locals in the transformed frame, and exposed to conservative constant propagation/dead-branch elimination.
+
+Use it when a configuration is intentionally fixed for the lifetime of the transformed callable.
+
+Current fail-closed limits include bound cell parameters and partial binding shapes involving variadic `*args`/`**kwargs` that cannot be rewritten safely.
+
+## `specialize()`
 
 ```python
-@partial(mode="fast")
-def parse(data, mode="safe"):
-    ...
-```
+from python_extensions import specialize
 
-The result is a transformed Python function, not a `functools.partial` wrapper. Bound parameters are removed from the effective call signature and initialized as locals in the transformed frame. Read-only bound parameters can then be propagated as constants and can eliminate safe constant operations/branches.
-
-### Important constraints
-
-- at least one argument must be bound;
-- partial binding of `*args`/`**kwargs` is rejected where removing names would make variadic capture ambiguous;
-- transformations fail closed when a parameter cannot be safely represented in the rewritten frame;
-- user-visible local reassignment remains valid after the bound-local initializer.
-
-## 2. `specialize()`
-
-```python
-@specialize(
-    constants={"mode": "fast"},
-    types={"value": int},
-    policy="always",
-    max_variants=4,
-    dispatch="auto",
-)
+@specialize(constants={"mode": "fast"}, types={"value": int})
 def convert(value, mode="safe"):
     ...
 ```
 
-`constants` constrains argument values. `types` uses **exact runtime type** constraints rather than subclass matching. The generated fast variant can simplify branches such as safe `type(x) is T` or ordinary builtin `isinstance(x, T)` checks when the surrounding global bindings prove that those operations have their ordinary semantics.
+A specialization is selected only when its guards match; otherwise the generic function runs.
 
-A guard miss always executes the original generic function.
+Supported guard families include:
 
-Bare `@specialize` creates an initially generic dispatcher. Additional variants can be registered through the generated function's `register_specialization(...)` hook.
+- explicit constant guards;
+- exact runtime type guards;
+- combinations of those guards when their semantics can be represented safely.
 
-### Dispatch modes
+`dispatch="auto"` prefers an in-code guard for eligible ordinary functions and falls back to wrapper dispatch when required. `max_variants` bounds registered variants.
 
-- `dispatch="wrapper"` — keep the generic dispatcher as an explicit Python wrapper;
-- `dispatch="inline"` — require an in-code guard for supported guard shapes;
-- `dispatch="auto"` — use inline dispatch for eligible explicit ordinary-function specializations, otherwise wrapper dispatch.
+Bare `@specialize` creates a dispatcher without an initial optimized shape; variants can be added through the dispatcher registration API attached to the transformed function.
 
-Inline dispatch is intentionally restricted to guard forms whose behavior can be preserved without invoking arbitrary user code.
-
-### Constant guards
-
-Adaptive/explicit constants are canonicalized only for safe immutable shapes. Float and complex guards preserve bit-level distinctions required for values such as `+0.0` versus `-0.0` and avoid relying on arbitrary equality for NaN. Unsupported object constants retain identity/fallback semantics rather than executing user-defined equality inside the guard.
-
-## 3. `hotpath()`
+## `hotpath()`
 
 ```python
+from python_extensions import hotpath
+
 @hotpath(
     threshold=64,
     max_variants=1,
-    types=True,
-    constants="auto",
-    policy="speed",
     max_profiled_shapes=64,
-    profile_budget=None,
-    metrics=False,
-    backend="auto",
+    policy="speed",
 )
 def decode(value, mode):
     ...
 ```
 
-`hotpath` discovers candidates from bytecode patterns such as argument-vs-literal comparisons and exact-type predicates. Profiling is deliberately bounded in two dimensions:
+`hotpath()` observes runtime shapes before promoting profitable variants. Profiling is bounded by:
 
-- `max_profiled_shapes` bounds retained shape diversity;
-- `profile_budget` bounds total profiling work. When omitted, the implementation chooses a finite budget from the other settings.
+- `threshold`;
+- `max_variants`;
+- `max_profiled_shapes`;
+- `profile_budget` (or a finite derived default).
 
-Megamorphic call sites therefore cannot grow the profile table without bound or pay profiling overhead indefinitely. Least-observed shapes can be evicted during discovery. Once the budget is exhausted, profiling stops.
+Megamorphic traffic therefore cannot grow specialization state indefinitely.
 
-In 1.3.0, the common monomorphic pre-promotion case keeps the current observed shape/count in scalar dispatcher fields and uses direct one-constant/one-exact-type profiling paths. The bounded shape table is updated when traffic changes shape rather than on every repeated call. This preserves the same thresholds/budgets while reducing warm-up overhead; the committed V130 evidence records about a **1.94×** improvement in the selected monomorphic control. That number is a **1.2→1.3 profiler-overhead comparison**, not a claim that a specialized application function runs 1.94× faster than normal Python. For adoption decisions, benchmark the ordinary Python function against its specialized/hotpath form first, then compare profiling/dispatch modes.
+For eligible monomorphic ordinary functions, `backend="auto"` can use CPython 3.13 `sys.monitoring` during warm-up and install a verified in-frame dispatcher after promotion. Wrapper dispatch remains the fallback for unsupported shapes, polymorphism, coroutines, metrics, or monitoring-slot conflicts.
 
-`policy="speed"` retains a promoted variant only when the static evaluator can remove enough work to justify dispatch overhead.
+## Guard semantics
 
-### Monitoring backend
+The optimizer is conservative around operations that can invoke user code. It does not treat arbitrary equality, shadowed builtins, custom metaclass behavior, or unsupported object constants as decoration-time constants merely to create a faster path.
 
-On eligible ordinary one-variant functions, `backend="auto"` prefers CPython 3.13 `sys.monitoring` for the bounded warm-up. After promotion it can install a verified in-frame dispatcher and avoid keeping a permanent Python wrapper.
+Float/complex constant guards preserve identities where signed zero or NaN behavior would make normal equality insufficient.
 
-Wrapper fallback is used for cases such as:
+A guard miss must remain semantically equivalent to calling the generic function with the original arguments.
 
-- polymorphic/multi-variant promotion;
-- coroutine functions;
-- metrics-enabled dispatch;
-- monitoring tool-slot conflicts;
-- guard shapes not supported by the in-frame path.
+## Policies and metrics
 
-Generator and async-generator specialization is currently rejected.
+`policy="speed"` accepts a variant only when the static simplification justifies its dispatch/profiling overhead under the package's conservative profitability model. `policy="always"` is an explicit request to build supported variants even when a speed win is not established.
 
-### Runtime qualification
+`metrics=True` enables additional runtime counters and can change the preferred dispatch backend. Use metrics for diagnosis/qualification rather than assuming they are free on a hot path.
 
-Accessing `partial`, `specialize`, or `hotpath` through `python_extensions` triggers the lazy specialization qualification gate before the subsystem is imported. It validates the declared `bytecode>=0.17,<0.18` dependency and executes one package-owned partial-evaluation probe. `runtime_diagnostics(full=True)` performs the same qualification proactively.
+Specialization statistics are exposed on transformed functions; inspect them before concluding that a requested adaptive shape promoted.
 
-## 4. Metrics and introspection
+## Composition
 
-Specialized wrappers expose:
-
-- `specialization_stats`;
-- `specialization_variants()`;
-- `register_specialization(...)`;
-- `__python_extensions_specialization__`;
-- `__python_extensions_dispatch_mode__`.
-
-`metrics=False` is the hot-path default for `hotpath()` because per-call hit/fallback counters themselves have measurable cost. Promotion/rejection/profile counts remain available without enabling detailed per-call accounting.
-
-## 5. Safety and observable behavior
-
-The evaluator is intentionally conservative around operations that can execute user code or whose meaning can be rebound:
-
-- shadowed `type`/`isinstance` globals are not assumed to be builtins;
-- custom metaclass `__instancecheck__` paths are not silently folded;
-- arbitrary user equality is not used as a constant-guard shortcut;
-- exceptions and invalid call signatures must match the unspecialized function;
-- generic fallback is retained whenever a guard does not match.
-
-The adversarial v1.21 qualification covers invalid calls, positional/keyword binding, `*args/**kwargs`, NaN/signed-zero/complex keys, side-effecting objects, concurrent promotion, megamorphic profiles, recursion/closures, tracing, descriptors, async functions, monitoring churn, and weak-reference cleanup.
-
-## 6. Composition
-
-`optimize_extensions()` applies the fixed order:
+The canonical pipeline is:
 
 ```text
 switch -> partial -> inline -> goto -> specialize/hotpath
 ```
 
-The order matters:
+`specialize` and `hotpath` are alternative final layers in `optimize_extensions()` and cannot both be enabled in one composed pipeline.
 
-1. switch may recompile source and therefore runs first;
-2. partial exposes constants/dead branches before interprocedural optimization;
-3. inline sees the simplified body;
-4. goto resolves pseudo labels after static code growth;
-5. specialize/hotpath guard the final verified function.
+## Choosing an API
 
-`specialize` and `hotpath` are alternatives and cannot both be enabled in one composition call.
-
-## 7. When to use which API
-
-| Situation | Recommended API |
+| Goal | Use |
 |---|---|
-| One configuration is known permanently when you construct the function | `partial()` |
-| You know one or more valuable constant/type shapes but need generic fallback | `specialize()` |
-| The valuable shape depends on runtime traffic and should be discovered automatically | `hotpath()` |
-| The helper call itself is the dominant overhead and the target is eligible | `inline_calls()` |
+| configuration is known when creating the callable | `partial()` |
+| valuable shape is known and needs guarded fallback | `specialize()` |
+| valuable shape should be discovered at runtime | `hotpath()` |
+| shape is highly polymorphic or unstable | keep the generic function |
 
-Do not layer adaptive specialization around code that is already dominated by I/O, large allocations, or expensive C-extension work without measuring the whole workload.
+Do not specialize solely because a value is frequently observed; specialize when the resulting simplification is meaningful and the guard/fallback contract is appropriate.

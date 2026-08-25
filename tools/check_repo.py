@@ -312,8 +312,20 @@ def main() -> int:
         errors.append("CITATION.cff repository-code does not identify the canonical repository")
 
     guide = ROOT / "docs/COMPREHENSIVE_GUIDE.md"
-    if not guide.is_file() or guide.stat().st_size < 10_000:
-        errors.append("comprehensive guide missing or unexpectedly small")
+    if not guide.is_file():
+        errors.append("comprehensive guide missing")
+    else:
+        guide_text = guide.read_text(encoding="utf-8")
+        for marker in (
+            "## 1. Installation",
+            "## 3. Switch",
+            "## 7. Function inlining",
+            "## 9. Composition",
+            "## 17. Public API summary",
+            "## 19. Deployment checklist",
+        ):
+            if marker not in guide_text:
+                errors.append(f"comprehensive guide missing required section: {marker}")
 
     required = [
         ".github/workflows/ci.yml",
