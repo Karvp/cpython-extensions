@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 license = "GPL-3.0-only"
 authors = [{name = "Mch Stephen"}]
-dependencies = ["bytecode>=0.17,<0.18"]
+dependencies = ["bytecode>=0.17,<0.20"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Programming Language :: Python :: 3",
